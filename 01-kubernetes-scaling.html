@@ -1,0 +1,1675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Design Crash Course — Kubernetes & Container Orchestration</title>
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #1f2937;
+      --border:    #30363d;
+      --accent:    #326ce5;   /* Kubernetes blue */
+      --accent2:   #00b4d8;
+      --green:     #3fb950;
+      --yellow:    #d29922;
+      --red:       #f85149;
+      --purple:    #bc8cff;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --code-bg:   #161b22;
+      --radius:    10px;
+      font-size: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.7;
+    }
+
+    /* ─── Layout ────────────────────────────────────────────────── */
+    .page-wrapper {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* ─── Sidebar ───────────────────────────────────────────────── */
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 24px 16px;
+    }
+
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .sidebar-logo .logo-text {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .sidebar-logo .logo-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .sidebar-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 16px 0 8px 8px;
+    }
+
+    .sidebar nav a {
+      display: block;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 13.5px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+      margin-bottom: 2px;
+    }
+
+    .sidebar nav a:hover { background: var(--surface2); color: var(--text); }
+    .sidebar nav a.active { background: rgba(50, 108, 229, 0.18); color: var(--accent2); font-weight: 600; }
+
+    .sidebar nav a .nav-icon { margin-right: 8px; }
+
+    /* ─── Main ──────────────────────────────────────────────────── */
+    main {
+      flex: 1;
+      max-width: 900px;
+      padding: 48px 56px;
+      overflow-x: hidden;
+    }
+
+    /* ─── Chapter Header ────────────────────────────────────────── */
+    .chapter-eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      margin-bottom: 12px;
+    }
+
+    h1.chapter-title {
+      font-size: 2.4rem;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, #e6edf3 0%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .chapter-intro {
+      font-size: 1.05rem;
+      color: var(--muted);
+      max-width: 680px;
+      margin-bottom: 40px;
+      line-height: 1.8;
+    }
+
+    /* ─── TL;DR Card ────────────────────────────────────────────── */
+    .tldr-card {
+      background: linear-gradient(135deg, rgba(50,108,229,0.12), rgba(0,180,216,0.08));
+      border: 1px solid rgba(50,108,229,0.3);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 44px;
+    }
+
+    .tldr-card h3 {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      margin-bottom: 10px;
+    }
+
+    .tldr-card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .tldr-card ul li::before {
+      content: "→ ";
+      color: var(--accent2);
+      font-weight: 700;
+    }
+
+    .tldr-card ul li { font-size: 14px; color: var(--text); }
+
+    /* ─── Section Headings ──────────────────────────────────────── */
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 52px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h2 .heading-icon {
+      margin-right: 10px;
+      font-size: 1.1rem;
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--accent2);
+      margin-top: 28px;
+      margin-bottom: 10px;
+    }
+
+    p { margin-bottom: 14px; color: var(--text); }
+
+    /* ─── Diagrams ──────────────────────────────────────────────── */
+    .diagram {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      margin: 24px 0 32px;
+      overflow-x: auto;
+    }
+
+    .diagram-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    /* ─── K8s Architecture Diagram ──────────────────────────────── */
+    .k8s-arch {
+      display: grid;
+      gap: 20px;
+    }
+
+    .arch-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      flex-wrap: wrap;
+    }
+
+    .arch-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      writing-mode: vertical-lr;
+      transform: rotate(180deg);
+      display: flex;
+      align-items: center;
+      min-width: 20px;
+    }
+
+    .arch-plane {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .arch-plane.control { border-color: rgba(50,108,229,0.5); }
+    .arch-plane.workers { border-color: rgba(63,185,80,0.4); }
+
+    .arch-plane-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .arch-plane.control .arch-plane-title { color: var(--accent); }
+    .arch-plane.workers .arch-plane-title { color: var(--green); }
+
+    .component-grid {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .component-box {
+      background: var(--bg);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .component-box.blue { border-color: var(--accent); color: var(--accent2); }
+    .component-box.green { border-color: var(--green); color: var(--green); }
+    .component-box.yellow { border-color: var(--yellow); color: var(--yellow); }
+    .component-box.purple { border-color: var(--purple); color: var(--purple); }
+
+    .component-box small {
+      display: block;
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ─── Scaling Diagram ───────────────────────────────────────── */
+    .scaling-flow {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .flow-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .flow-connector {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    .flow-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .flow-dot.blue { background: rgba(50,108,229,0.2); border: 2px solid var(--accent); color: var(--accent2); }
+    .flow-dot.green { background: rgba(63,185,80,0.15); border: 2px solid var(--green); color: var(--green); }
+    .flow-dot.yellow { background: rgba(210,153,34,0.15); border: 2px solid var(--yellow); color: var(--yellow); }
+    .flow-dot.purple { background: rgba(188,140,255,0.15); border: 2px solid var(--purple); color: var(--purple); }
+
+    .flow-line {
+      width: 2px;
+      height: 28px;
+      background: var(--border);
+      margin: 2px 0;
+    }
+
+    .flow-content {
+      padding-top: 5px;
+      padding-bottom: 22px;
+    }
+
+    .flow-content strong { font-size: 14px; color: var(--text); }
+    .flow-content p { font-size: 13px; color: var(--muted); margin-top: 3px; margin-bottom: 0; }
+
+    /* ─── Pod Layout ────────────────────────────────────────────── */
+    .node-layout {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .node-card {
+      flex: 1;
+      min-width: 160px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .node-card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--green);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 10px;
+    }
+
+    .pod {
+      background: rgba(50,108,229,0.1);
+      border: 1px solid rgba(50,108,229,0.35);
+      border-radius: 5px;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      color: var(--accent2);
+      font-weight: 600;
+    }
+
+    .pod .pod-containers {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+
+    .container-tag {
+      background: var(--surface2);
+      border-radius: 3px;
+      padding: 2px 6px;
+      font-size: 10px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    /* ─── Info Callout ──────────────────────────────────────────── */
+    .callout {
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin: 20px 0;
+      display: flex;
+      gap: 14px;
+    }
+
+    .callout-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+    .callout-body { font-size: 14px; }
+    .callout-body strong { display: block; margin-bottom: 5px; font-size: 14px; }
+    .callout-body p { margin-bottom: 0; font-size: 14px; color: var(--muted); }
+
+    .callout.info { background: rgba(50,108,229,0.08); border: 1px solid rgba(50,108,229,0.3); }
+    .callout.info .callout-icon { color: var(--accent2); }
+    .callout.info .callout-body strong { color: var(--accent2); }
+
+    .callout.tip { background: rgba(63,185,80,0.07); border: 1px solid rgba(63,185,80,0.3); }
+    .callout.tip .callout-icon { color: var(--green); }
+    .callout.tip .callout-body strong { color: var(--green); }
+
+    .callout.warn { background: rgba(210,153,34,0.08); border: 1px solid rgba(210,153,34,0.3); }
+    .callout.warn .callout-icon { color: var(--yellow); }
+    .callout.warn .callout-body strong { color: var(--yellow); }
+
+    /* ─── Code Block ────────────────────────────────────────────── */
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      overflow-x: auto;
+      margin: 20px 0;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    code {
+      font-family: "Fira Code", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      color: #e6edf3;
+    }
+
+    pre code .kw  { color: #ff7b72; }  /* keywords */
+    pre code .str { color: #a5d6ff; }  /* strings */
+    pre code .num { color: #f2cc60; }  /* numbers */
+    pre code .cm  { color: #6e7681; }  /* comments */
+    pre code .key { color: #79c0ff; }  /* yaml keys */
+    pre code .val { color: #a5d6ff; }  /* yaml values */
+
+    /* ─── Comparison Table ──────────────────────────────────────── */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      font-size: 13.5px;
+    }
+
+    .compare-table th {
+      background: var(--surface2);
+      color: var(--accent2);
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      border: 1px solid var(--border);
+    }
+
+    .compare-table td {
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      vertical-align: top;
+    }
+
+    .compare-table tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .compare-table td:first-child { color: var(--text); font-weight: 600; }
+
+    /* ─── Company Cards ─────────────────────────────────────────── */
+    .company-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+      margin: 24px 0;
+    }
+
+    .company-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      transition: border-color 0.2s;
+    }
+
+    .company-card:hover { border-color: var(--accent); }
+
+    .company-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .company-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .company-name { font-size: 15px; font-weight: 700; color: var(--text); }
+    .company-tag { font-size: 11px; color: var(--muted); }
+
+    .company-detail {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 10px;
+    }
+
+    .stat-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+
+    .stat-pill.blue { background: rgba(50,108,229,0.15); color: var(--accent2); border: 1px solid rgba(50,108,229,0.3); }
+    .stat-pill.green { background: rgba(63,185,80,0.12); color: var(--green); border: 1px solid rgba(63,185,80,0.3); }
+    .stat-pill.yellow { background: rgba(210,153,34,0.12); color: var(--yellow); border: 1px solid rgba(210,153,34,0.3); }
+    .stat-pill.purple { background: rgba(188,140,255,0.12); color: var(--purple); border: 1px solid rgba(188,140,255,0.3); }
+
+    /* ─── Interview Box ─────────────────────────────────────────── */
+    .interview-box {
+      background: linear-gradient(135deg, rgba(188,140,255,0.07), rgba(50,108,229,0.07));
+      border: 1px solid rgba(188,140,255,0.3);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin: 32px 0;
+    }
+
+    .interview-box h3 {
+      color: var(--purple);
+      font-size: 13px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      margin-top: 0;
+    }
+
+    .interview-q {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    .interview-hint {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .interview-hint strong { color: var(--purple); }
+
+    /* ─── Checklist ─────────────────────────────────────────────── */
+    .checklist { list-style: none; margin: 10px 0 16px; }
+    .checklist li {
+      padding: 5px 0;
+      font-size: 14px;
+      color: var(--text);
+      display: flex;
+      gap: 10px;
+    }
+    .checklist li::before { content: "✓"; color: var(--green); font-weight: 700; flex-shrink: 0; }
+
+    /* ─── Footer ────────────────────────────────────────────────── */
+    .footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .footer-next {
+      color: var(--accent2);
+      text-decoration: none;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ─── Scrollbar ─────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* ─── Mobile Header ─────────────────────────────────────────── */
+    .mobile-header {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+    }
+
+    .mobile-header-left {
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-back-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-back-btn:active { background: var(--surface2); }
+
+    .mobile-header-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 0 12px;
+    }
+
+    .mobile-hamburger {
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-hamburger:active { background: var(--surface2); }
+
+    /* ─── Mobile Nav Drawer ────────────────────────────────────────── */
+    .mobile-nav-drawer {
+      display: none;
+      position: absolute;
+      top: 56px;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      max-height: calc(100vh - 56px);
+      overflow-y: auto;
+      z-index: 999;
+      animation: slideDown 0.2s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .mobile-nav-drawer.open { display: block; }
+
+    .mobile-nav-drawer-content {
+      padding: 16px;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 16px 0 8px 0;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label:first-child {
+      margin-top: 0;
+    }
+
+    .mobile-nav-drawer nav a {
+      display: block;
+      padding: 12px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+      margin-bottom: 2px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-nav-drawer nav a:hover { background: var(--surface2); color: var(--text); }
+    .mobile-nav-drawer nav a.active { background: rgba(50, 108, 229, 0.18); color: var(--accent2); font-weight: 600; }
+    .mobile-nav-drawer nav a .nav-icon { margin-right: 10px; }
+
+    /* ─── Responsive ────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .mobile-header { display: flex; }
+      main { padding: 28px 20px; }
+      h1.chapter-title { font-size: 1.8rem; }
+
+      /* Stack flex layouts on mobile */
+      .arch-row { flex-direction: column; }
+      .node-layout { flex-direction: column; }
+      .event-flow { flex-direction: column; }
+      .replication-layout { flex-direction: column; }
+
+      /* Scrollable tables */
+      .compare-table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 20px 0; }
+      .compare-table { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ MOBILE HEADER ═══════════════════ -->
+<div class="mobile-header">
+  <div class="mobile-header-left">
+    <a href="index.html" class="mobile-back-btn">←</a>
+    <div class="mobile-header-title">System Design</div>
+  </div>
+  <button class="mobile-hamburger" id="hamburger-btn">☰</button>
+</div>
+
+<!-- ═══════════════════ MOBILE NAV DRAWER ═══════════════════ -->
+<div class="mobile-nav-drawer" id="mobile-nav-drawer">
+  <div class="mobile-nav-drawer-content">
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#"><span class="nav-icon">📐</span>Scalability Basics</a>
+      <a href="#"><span class="nav-icon">🔗</span>CAP Theorem</a>
+      <a href="#"><span class="nav-icon">⚖️</span>Load Balancing</a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="#" class="active"><span class="nav-icon">☸</span>Kubernetes & Containers</a>
+      <a href="#"><span class="nav-icon">🐳</span>Docker & Images</a>
+      <a href="#"><span class="nav-icon">🌐</span>Service Meshes</a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="03-databases-at-scale.html"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="#"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </div>
+</div>
+
+<div class="page-wrapper">
+
+  <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+  <aside class="sidebar">
+    <a href="index.html" style="text-decoration:none;" class="sidebar-logo">
+      <div class="logo-icon">⚙</div>
+      <div>
+        <div class="logo-text">System Design</div>
+        <div class="logo-sub">Crash Course</div>
+      </div>
+    </a>
+
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#">
+        <span class="nav-icon">📐</span>Scalability Basics
+      </a>
+      <a href="#">
+        <span class="nav-icon">🔗</span>CAP Theorem
+      </a>
+      <a href="#">
+        <span class="nav-icon">⚖️</span>Load Balancing
+      </a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="#" class="active">
+        <span class="nav-icon">☸</span>Kubernetes & Containers
+      </a>
+      <a href="#">
+        <span class="nav-icon">🐳</span>Docker & Images
+      </a>
+      <a href="#">
+        <span class="nav-icon">🌐</span>Service Meshes
+      </a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="03-databases-at-scale.html"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="#"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </aside>
+
+  <!-- ═══════════════════ MAIN ═══════════════════════ -->
+  <main>
+
+    <div class="chapter-eyebrow">Chapter 01 · Infrastructure</div>
+    <h1 class="chapter-title">Kubernetes &amp; Container Orchestration</h1>
+    <p class="chapter-intro">
+      Kubernetes (K8s) is the backbone of how modern companies run distributed systems at scale.
+      Understanding it deeply — not just the YAML — is essential for senior system design interviews
+      and for reasoning about real production architectures.
+    </p>
+
+    <div class="tldr-card">
+      <h3>⚡ TL;DR — What you need to know</h3>
+      <ul>
+        <li>K8s is a <em>container orchestration platform</em> — it automates deploying, scaling, healing, and routing of containerized apps.</li>
+        <li>Its two halves: a <strong>Control Plane</strong> (the brain) and <strong>Worker Nodes</strong> (where your code runs).</li>
+        <li>Scaling in K8s works at three levels: Pod (HPA), Node (Cluster Autoscaler), and custom-metric (KEDA).</li>
+        <li>Companies like Airbnb, Spotify, and Pinterest use K8s to manage thousands of services and tens of thousands of pods.</li>
+        <li>In interviews, K8s comes up in: stateless vs. stateful services, zero-downtime deploys, multi-region HA, and cost optimization.</li>
+      </ul>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 1 ─────────────────── -->
+    <h2><span class="heading-icon">🧠</span>Why Kubernetes Exists</h2>
+
+    <p>
+      Before K8s, teams managed servers manually or with brittle shell scripts. As services multiplied,
+      questions like <em>"which machine has capacity?"</em>, <em>"how do I roll back a bad deploy?"</em>,
+      and <em>"what happens when a pod crashes at 3am?"</em> needed automated answers.
+    </p>
+    <p>
+      Google built an internal system called <strong>Borg</strong> to solve these problems at massive scale.
+      Kubernetes is the open-source version of those ideas, donated to the CNCF in 2014.
+      It gives you a declarative API to describe <em>what</em> you want to run, and the system continuously
+      works to make reality match that description. This is called the <strong>reconciliation loop</strong> —
+      one of the most important concepts in K8s.
+    </p>
+
+    <div class="callout info">
+      <span class="callout-icon">💡</span>
+      <div class="callout-body">
+        <strong>Declarative vs. Imperative</strong>
+        <p>You don't say "start 3 containers on node-2." You say "I want 3 replicas of this service running."
+        K8s figures out <em>how</em> and <em>where</em>. This is why K8s configs look like YAML manifests
+        describing desired state, not shell commands.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 2 ─────────────────── -->
+    <h2><span class="heading-icon">🏗️</span>Architecture: Control Plane &amp; Worker Nodes</h2>
+
+    <p>
+      A Kubernetes cluster has two distinct tiers. The <strong>Control Plane</strong> holds all the decision-making
+      machinery, while <strong>Worker Nodes</strong> are where your application containers actually run.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Kubernetes Cluster Architecture</div>
+      <div class="k8s-arch">
+
+        <!-- Control Plane -->
+        <div class="arch-plane control">
+          <div class="arch-plane-title">☸ Control Plane (Master)</div>
+          <div class="component-grid">
+            <div class="component-box blue">
+              kube-apiserver
+              <small>The front door. All kubectl commands hit this.</small>
+            </div>
+            <div class="component-box blue">
+              etcd
+              <small>Distributed KV store. Source of truth for all cluster state.</small>
+            </div>
+            <div class="component-box blue">
+              kube-scheduler
+              <small>Decides which node a new Pod goes onto.</small>
+            </div>
+            <div class="component-box blue">
+              controller-manager
+              <small>Runs reconciliation loops (ReplicaSet, Node, etc).</small>
+            </div>
+            <div class="component-box blue">
+              cloud-controller
+              <small>Integrates with AWS/GCP/Azure APIs.</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Worker Nodes -->
+        <div class="arch-plane workers">
+          <div class="arch-plane-title">⬜ Worker Nodes</div>
+          <div class="component-grid">
+            <div class="component-box green">
+              kubelet
+              <small>Agent on each node. Makes sure containers are running.</small>
+            </div>
+            <div class="component-box green">
+              kube-proxy
+              <small>Maintains network rules on each node.</small>
+            </div>
+            <div class="component-box green">
+              Container Runtime
+              <small>containerd or CRI-O. Runs the actual containers.</small>
+            </div>
+            <div class="component-box yellow">
+              Pods
+              <small>Smallest deployable unit. One or more containers.</small>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <h3>What each component actually does</h3>
+    <p><strong>kube-apiserver</strong> is the only component you ever talk to directly. Every read/write goes through it.
+    It validates requests, authenticates them, and persists state to etcd. Think of it as a REST API server on top of a database.</p>
+
+    <p><strong>etcd</strong> is a strongly-consistent, distributed key-value store. The entire cluster state — which pods exist,
+    what their specs are, service endpoints — lives here. It uses the Raft consensus algorithm to ensure consistency across replicas.
+    If etcd dies, the cluster can still run existing workloads but can't accept any changes.</p>
+
+    <p><strong>kube-scheduler</strong> watches for unscheduled pods and picks a node for them. It runs a two-phase algorithm:
+    <em>filtering</em> (which nodes can run this pod?) then <em>scoring</em> (which is the best fit based on resource availability,
+    affinity rules, taints/tolerations, etc.).</p>
+
+    <p><strong>controller-manager</strong> runs a collection of control loops. Each loop watches the desired state in etcd and
+    tries to make the actual state match. The ReplicaSet controller, for example, counts running pods and creates or deletes pods
+    until the count matches spec.</p>
+
+
+    <!-- ─────────────────── SECTION 3 ─────────────────── -->
+    <h2><span class="heading-icon">📦</span>Pods, Deployments, and Services</h2>
+
+    <p>Before scaling, you need to understand the core building blocks.</p>
+
+    <h3>Pod — the atomic unit</h3>
+    <p>A Pod wraps one or more containers that share a network namespace and storage volumes.
+    Containers in the same pod communicate via <code>localhost</code>. In practice, most pods hold
+    a single application container, sometimes with a sidecar (e.g., a logging agent or service mesh proxy).</p>
+
+    <div class="diagram">
+      <div class="diagram-title">Pod layout across worker nodes</div>
+      <div class="node-layout">
+        <div class="node-card">
+          <div class="node-card-title">Node 1 (4 CPU / 16GB)</div>
+          <div class="pod">
+            api-pod-xk2j9
+            <div class="pod-containers">
+              <span class="container-tag">api-server</span>
+              <span class="container-tag">envoy-proxy</span>
+            </div>
+          </div>
+          <div class="pod">
+            api-pod-m8w3p
+            <div class="pod-containers">
+              <span class="container-tag">api-server</span>
+              <span class="container-tag">envoy-proxy</span>
+            </div>
+          </div>
+        </div>
+        <div class="node-card">
+          <div class="node-card-title">Node 2 (4 CPU / 16GB)</div>
+          <div class="pod">
+            api-pod-n7qr1
+            <div class="pod-containers">
+              <span class="container-tag">api-server</span>
+              <span class="container-tag">envoy-proxy</span>
+            </div>
+          </div>
+          <div class="pod">
+            worker-pod-a2b9c
+            <div class="pod-containers">
+              <span class="container-tag">background-job</span>
+            </div>
+          </div>
+        </div>
+        <div class="node-card">
+          <div class="node-card-title">Node 3 (8 CPU / 32GB)</div>
+          <div class="pod">
+            ml-pod-v5t8k
+            <div class="pod-containers">
+              <span class="container-tag">model-server</span>
+              <span class="container-tag">redis-cache</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Deployment — manages pod replicas</h3>
+    <p>A Deployment is a higher-level abstraction that manages a ReplicaSet (which in turn manages Pods).
+    You define how many replicas you want, what container image to use, and rollout strategy.
+    The Deployment controller ensures your replicas are always running.</p>
+
+    <pre><code><span class="key">apiVersion</span>: <span class="val">apps/v1</span>
+<span class="key">kind</span>: <span class="val">Deployment</span>
+<span class="key">metadata</span>:
+  <span class="key">name</span>: <span class="val">api-server</span>
+<span class="key">spec</span>:
+  <span class="key">replicas</span>: <span class="num">3</span>
+  <span class="key">strategy</span>:
+    <span class="key">type</span>: <span class="val">RollingUpdate</span>       <span class="cm"># zero-downtime deploys</span>
+    <span class="key">rollingUpdate</span>:
+      <span class="key">maxSurge</span>: <span class="num">1</span>            <span class="cm"># create 1 extra pod during rollout</span>
+      <span class="key">maxUnavailable</span>: <span class="num">0</span>     <span class="cm"># never take pods down before new ones are up</span>
+  <span class="key">selector</span>:
+    <span class="key">matchLabels</span>:
+      <span class="key">app</span>: <span class="val">api-server</span>
+  <span class="key">template</span>:
+    <span class="key">spec</span>:
+      <span class="key">containers</span>:
+      - <span class="key">name</span>: <span class="val">api</span>
+        <span class="key">image</span>: <span class="val">myregistry/api:v2.3.0</span>
+        <span class="key">resources</span>:
+          <span class="key">requests</span>:
+            <span class="key">cpu</span>: <span class="val">"250m"</span>          <span class="cm"># 0.25 CPU guaranteed</span>
+            <span class="key">memory</span>: <span class="val">"256Mi"</span>
+          <span class="key">limits</span>:
+            <span class="key">cpu</span>: <span class="val">"1"</span>
+            <span class="key">memory</span>: <span class="val">"512Mi"</span></code></pre>
+
+    <h3>Service — stable networking for pods</h3>
+    <p>Pods are ephemeral; they get new IPs when they restart. A <strong>Service</strong> provides a stable
+    DNS name and virtual IP that load-balances across all healthy pods matching a label selector.
+    There are several types: <code>ClusterIP</code> (internal only), <code>NodePort</code> (exposed on every node),
+    <code>LoadBalancer</code> (provisions a cloud load balancer), and <code>ExternalName</code>.</p>
+
+
+    <!-- ─────────────────── SECTION 4 ─────────────────── -->
+    <h2><span class="heading-icon">📈</span>Scaling in Kubernetes — Three Levels</h2>
+
+    <p>This is where K8s becomes the center of system design conversations. There are three distinct scaling mechanisms,
+    and knowing when to use each — and how they interact — is what separates a solid answer from a great one.</p>
+
+    <div class="diagram">
+      <div class="diagram-title">Kubernetes Scaling Flow</div>
+      <div class="scaling-flow">
+
+        <div class="flow-step">
+          <div class="flow-connector">
+            <div class="flow-dot blue">1</div>
+            <div class="flow-line"></div>
+          </div>
+          <div class="flow-content">
+            <strong>Metrics Server detects high CPU / custom metric exceeds threshold</strong>
+            <p>Prometheus, CloudWatch, or the built-in Metrics Server reads container resource usage every 15s.</p>
+          </div>
+        </div>
+
+        <div class="flow-step">
+          <div class="flow-connector">
+            <div class="flow-dot blue">2</div>
+            <div class="flow-line"></div>
+          </div>
+          <div class="flow-content">
+            <strong>Horizontal Pod Autoscaler (HPA) fires — scales pod count up/down</strong>
+            <p>HPA reads metrics, calculates desired replicas, and patches the Deployment spec. New pods get scheduled.</p>
+          </div>
+        </div>
+
+        <div class="flow-step">
+          <div class="flow-connector">
+            <div class="flow-dot yellow">3</div>
+            <div class="flow-line"></div>
+          </div>
+          <div class="flow-content">
+            <strong>Scheduler finds no node with sufficient capacity → pods stay Pending</strong>
+            <p>The scheduler can't place new pods because all nodes are full. Pods sit in Pending state.</p>
+          </div>
+        </div>
+
+        <div class="flow-step">
+          <div class="flow-connector">
+            <div class="flow-dot green">4</div>
+            <div class="flow-line"></div>
+          </div>
+          <div class="flow-content">
+            <strong>Cluster Autoscaler (CA) detects Pending pods → adds a new node</strong>
+            <p>CA calls the cloud provider API (EC2, GKE node pools, etc.) to provision a new VM. Takes ~2-5 min.</p>
+          </div>
+        </div>
+
+        <div class="flow-step">
+          <div class="flow-connector">
+            <div class="flow-dot green">5</div>
+          </div>
+          <div class="flow-content">
+            <strong>Node joins cluster → kubelet registers → Scheduler places pending pods</strong>
+            <p>The new node is visible, scheduler places the backlog of pending pods, traffic begins routing to them.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <h3>Level 1: Horizontal Pod Autoscaler (HPA)</h3>
+    <p>HPA scales the number of pod replicas based on observed metrics. The formula is straightforward:
+    <code>desiredReplicas = ceil(currentMetricValue / targetMetricValue × currentReplicas)</code>.
+    By default HPA uses CPU utilization, but modern usage almost always involves custom metrics.</p>
+
+    <pre><code><span class="key">apiVersion</span>: <span class="val">autoscaling/v2</span>
+<span class="key">kind</span>: <span class="val">HorizontalPodAutoscaler</span>
+<span class="key">spec</span>:
+  <span class="key">scaleTargetRef</span>:
+    <span class="key">kind</span>: <span class="val">Deployment</span>
+    <span class="key">name</span>: <span class="val">api-server</span>
+  <span class="key">minReplicas</span>: <span class="num">3</span>
+  <span class="key">maxReplicas</span>: <span class="num">50</span>
+  <span class="key">metrics</span>:
+  - <span class="key">type</span>: <span class="val">Resource</span>
+    <span class="key">resource</span>:
+      <span class="key">name</span>: <span class="val">cpu</span>
+      <span class="key">target</span>:
+        <span class="key">type</span>: <span class="val">Utilization</span>
+        <span class="key">averageUtilization</span>: <span class="num">60</span>   <span class="cm"># keep avg CPU at 60%</span>
+  - <span class="key">type</span>: <span class="val">Pods</span>
+    <span class="key">pods</span>:
+      <span class="key">metric</span>:
+        <span class="key">name</span>: <span class="val">http_requests_per_second</span>
+      <span class="key">target</span>:
+        <span class="key">type</span>: <span class="val">AverageValue</span>
+        <span class="key">averageValue</span>: <span class="num">1000</span>          <span class="cm"># 1000 RPS per pod</span></code></pre>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>HPA cooldown periods matter</strong>
+        <p>By default, HPA won't scale down for 5 minutes after a scale-up event to prevent thrashing.
+        Set <code>behavior.scaleDown.stabilizationWindowSeconds</code> carefully — too aggressive causes
+        instability, too conservative wastes money during traffic valleys.</p>
+      </div>
+    </div>
+
+    <h3>Level 2: Vertical Pod Autoscaler (VPA)</h3>
+    <p>VPA adjusts the CPU and memory <em>requests/limits</em> of existing pods rather than changing the count.
+    It's useful for batch workloads or services where parallelism isn't the bottleneck.
+    VPA has three modes: <code>Auto</code> (restarts pods to apply recommendations), <code>Initial</code>
+    (only sets requests at pod creation), and <code>Off</code> (just provides recommendations without acting).</p>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>VPA + HPA conflict</strong>
+        <p>Never run VPA in Auto mode alongside HPA on CPU/memory — they fight each other.
+        Use HPA for request-count metrics and VPA for resource right-sizing, or pick one.</p>
+      </div>
+    </div>
+
+    <h3>Level 3: Cluster Autoscaler &amp; Karpenter</h3>
+    <p>When HPA needs more pods than the cluster has capacity for, node-level scaling kicks in.
+    The traditional <strong>Cluster Autoscaler (CA)</strong> works with node groups — it scales pre-defined
+    auto-scaling groups up or down based on pending pods and node utilization.</p>
+
+    <p><strong>Karpenter</strong> (open-sourced by AWS) is the modern alternative. Instead of managing node groups,
+    Karpenter directly calls the EC2 API to provision exactly the right instance type for pending pod requirements
+    within seconds, not minutes. It also aggressively consolidates and replaces nodes to cut costs.</p>
+
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Cluster Autoscaler</th>
+          <th>Karpenter</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Node provisioning time</td>
+          <td>2–5 minutes (ASG warm-up)</td>
+          <td>~60 seconds (direct EC2 API)</td>
+        </tr>
+        <tr>
+          <td>Instance selection</td>
+          <td>Fixed node group instance types</td>
+          <td>Dynamic — picks optimal type per workload</td>
+        </tr>
+        <tr>
+          <td>Node consolidation</td>
+          <td>Basic scale-down via utilization</td>
+          <td>Proactive bin-packing and spot interruption handling</td>
+        </tr>
+        <tr>
+          <td>Spot instance support</td>
+          <td>Requires multiple node groups</td>
+          <td>Native, with automatic fallback to on-demand</td>
+        </tr>
+        <tr>
+          <td>Multi-cloud</td>
+          <td>Yes (all major clouds)</td>
+          <td>AWS-first; Azure/GCP support expanding</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Level 4: KEDA — Event-Driven Autoscaling</h3>
+    <p>KEDA (Kubernetes Event-Driven Autoscaling) extends HPA to scale on arbitrary external metrics:
+    Kafka consumer lag, SQS queue depth, Redis list length, a Prometheus query, or a custom HTTP endpoint.
+    It can also scale to <strong>zero</strong> — something vanilla HPA can't do — making it ideal for
+    intermittent batch jobs and background workers.</p>
+
+    <pre><code><span class="key">apiVersion</span>: <span class="val">keda.sh/v1alpha1</span>
+<span class="key">kind</span>: <span class="val">ScaledObject</span>
+<span class="key">spec</span>:
+  <span class="key">scaleTargetRef</span>:
+    <span class="key">name</span>: <span class="val">order-processor</span>
+  <span class="key">minReplicaCount</span>: <span class="num">0</span>           <span class="cm"># scale to zero when queue is empty</span>
+  <span class="key">maxReplicaCount</span>: <span class="num">100</span>
+  <span class="key">triggers</span>:
+  - <span class="key">type</span>: <span class="val">kafka</span>
+    <span class="key">metadata</span>:
+      <span class="key">bootstrapServers</span>: <span class="val">kafka:9092</span>
+      <span class="key">topic</span>: <span class="val">orders</span>
+      <span class="key">consumerGroup</span>: <span class="val">order-processor</span>
+      <span class="key">lagThreshold</span>: <span class="val">"500"</span>    <span class="cm"># 1 pod per 500 messages in lag</span></code></pre>
+
+
+    <!-- ─────────────────── SECTION 5 ─────────────────── -->
+    <h2><span class="heading-icon">🚀</span>Zero-Downtime Deployments</h2>
+
+    <p>K8s offers several deployment strategies, and choosing the right one is a system design decision
+    that depends on your service's tolerance for latency, backward compatibility, and rollback speed.</p>
+
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Strategy</th>
+          <th>How it works</th>
+          <th>Downtime?</th>
+          <th>Best for</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Rolling Update</td>
+          <td>Gradually replaces old pods with new ones, a few at a time</td>
+          <td>None (if configured correctly)</td>
+          <td>Stateless services with backward-compatible APIs</td>
+        </tr>
+        <tr>
+          <td>Recreate</td>
+          <td>Kills all old pods, then creates new ones</td>
+          <td>Brief downtime</td>
+          <td>Dev environments; breaking schema changes</td>
+        </tr>
+        <tr>
+          <td>Blue/Green</td>
+          <td>Two identical environments; flip traffic via Service selector or Ingress</td>
+          <td>None (instant cutover)</td>
+          <td>When you need instant rollback capability</td>
+        </tr>
+        <tr>
+          <td>Canary</td>
+          <td>Route a small % of traffic to new version (e.g., 5%) via weighted Ingress</td>
+          <td>None</td>
+          <td>High-risk changes; A/B testing; gradual confidence building</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <div class="callout-body">
+        <strong>Always pair rollouts with readiness probes</strong>
+        <p>A readiness probe tells K8s when a pod is actually ready to serve traffic. Without it,
+        a rolling update will route requests to a pod that's still warming up (loading models, running migrations, etc.),
+        causing errors. The probe blocks traffic until the pod signals healthy.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 6 ─────────────────── -->
+    <h2><span class="heading-icon">🌍</span>Multi-Region &amp; High Availability</h2>
+
+    <p>A single K8s cluster runs within one region. For true HA across region failures, you run
+    <strong>multiple clusters</strong> — typically with a global load balancer (AWS Route 53, Cloudflare, GCP Traffic Director)
+    routing users to their nearest healthy cluster.</p>
+
+    <p>Within a cluster, you use <strong>topology spread constraints</strong> to ensure pods are spread
+    across availability zones so a single AZ failure doesn't take down your service:</p>
+
+    <pre><code><span class="key">topologySpreadConstraints</span>:
+- <span class="key">maxSkew</span>: <span class="num">1</span>
+  <span class="key">topologyKey</span>: <span class="val">topology.kubernetes.io/zone</span>
+  <span class="key">whenUnsatisfiable</span>: <span class="val">DoNotSchedule</span>
+  <span class="key">labelSelector</span>:
+    <span class="key">matchLabels</span>:
+      <span class="key">app</span>: <span class="val">api-server</span></code></pre>
+
+    <p>For multi-cluster state synchronization, companies use tools like <strong>Argo CD</strong>
+    (GitOps-based config sync), <strong>Velero</strong> (cluster state backup and restore),
+    and <strong>Submariner</strong> or <strong>Cilium Cluster Mesh</strong> for cross-cluster network connectivity.</p>
+
+
+    <!-- ─────────────────── SECTION 7 ─────────────────── -->
+    <h2><span class="heading-icon">🏢</span>How Companies Use Kubernetes at Scale</h2>
+
+    <div class="company-grid">
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(255,88,0,0.15);">✈️</div>
+          <div>
+            <div class="company-name">Airbnb</div>
+            <div class="company-tag">Travel marketplace</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Migrated from a monolith to ~1000 microservices on K8s. Uses KEDA to scale reservation
+          processing workers based on Kafka consumer lag — workers scale to zero overnight.
+          Runs multi-region active-active across 3 AWS regions.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill blue">~1000 services</span>
+          <span class="stat-pill green">3 AWS regions</span>
+          <span class="stat-pill yellow">KEDA + Kafka</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(30,215,96,0.15);">🎵</div>
+          <div>
+            <div class="company-name">Spotify</div>
+            <div class="company-tag">Music streaming</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Early K8s adopter. Uses GKE with custom HPA metrics from their internal metrics platform.
+          Deployed "Backstage" (their internal developer portal, now open-source) to manage K8s
+          services across hundreds of engineering teams.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill blue">GKE</span>
+          <span class="stat-pill green">Custom HPA metrics</span>
+          <span class="stat-pill purple">Backstage</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(0,122,255,0.15);">📌</div>
+          <div>
+            <div class="company-name">Pinterest</div>
+            <div class="company-tag">Visual discovery</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Uses K8s to run ML inference workloads at scale. GPU nodes are managed by the Cluster
+          Autoscaler and are expensive, so they heavily use spot instances with PodDisruptionBudgets
+          to handle preemptions gracefully.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill blue">GPU autoscaling</span>
+          <span class="stat-pill yellow">Spot instances</span>
+          <span class="stat-pill green">PDB for resilience</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(255,150,0,0.15);">🛒</div>
+          <div>
+            <div class="company-name">Shopify</div>
+            <div class="company-tag">Commerce platform</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Runs K8s to handle massive traffic spikes during Black Friday / Cyber Monday, where traffic
+          can 10× in minutes. Uses predictive HPA (pre-scaling based on historical patterns) alongside
+          reactive scaling to survive flash traffic.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill yellow">10× traffic spikes</span>
+          <span class="stat-pill blue">Predictive scaling</span>
+          <span class="stat-pill green">Flash traffic handling</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(99,102,241,0.15);">🤖</div>
+          <div>
+            <div class="company-name">OpenAI</div>
+            <div class="company-tag">AI research &amp; API</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Uses K8s at extreme scale for training and inference. Kubernetes is used to schedule GPU
+          training jobs across thousands of A100s using custom schedulers that understand GPU topology
+          and NVLink bandwidth requirements for distributed training.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill purple">Thousands of GPUs</span>
+          <span class="stat-pill blue">Custom scheduler</span>
+          <span class="stat-pill yellow">GPU topology-aware</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background: rgba(0,180,216,0.15);">🐦</div>
+          <div>
+            <div class="company-name">Twitter / X</div>
+            <div class="company-tag">Social media</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Post-Musk Twitter migrated heavily to K8s, consolidating from multiple data centers.
+          Uses K8s to run stateless tweet serving, Kafka consumer workers, and recommendation
+          model inference — all behind Karpenter for cost-optimized node provisioning.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill blue">Karpenter</span>
+          <span class="stat-pill green">DC consolidation</span>
+          <span class="stat-pill yellow">ML inference</span>
+        </div>
+      </div>
+
+    </div>
+
+
+    <!-- ─────────────────── SECTION 8 ─────────────────── -->
+    <h2><span class="heading-icon">🔒</span>Namespaces, RBAC &amp; Multi-Tenancy</h2>
+
+    <p>At scale, a single cluster serves dozens or hundreds of engineering teams. K8s uses
+    <strong>namespaces</strong> to partition resources, <strong>RBAC</strong> (Role-Based Access Control)
+    to limit what each team can do, and <strong>ResourceQuotas</strong> to prevent a single team from
+    consuming all cluster resources.</p>
+
+    <p>A common pattern for large organizations is the <strong>"namespace per team"</strong> model:
+    each team gets their own namespace with quotas, network policies that isolate their traffic,
+    and service accounts scoped to their CI/CD pipelines. Cluster-level resources (like storage classes,
+    ingress controllers) are managed centrally by a platform team.</p>
+
+    <div class="callout info">
+      <span class="callout-icon">💡</span>
+      <div class="callout-body">
+        <strong>Soft vs. Hard Multi-Tenancy</strong>
+        <p>K8s namespaces provide <em>soft</em> multi-tenancy — isolation at the API level,
+        but shared kernel and network infrastructure. For hard isolation (e.g., running competitor
+        workloads on the same hardware), you need separate clusters or hypervisor-level VM isolation
+        (like Kata Containers or Firecracker).</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 9 ─────────────────── -->
+    <h2><span class="heading-icon">💰</span>Cost Optimization Patterns</h2>
+
+    <p>K8s clusters are expensive if managed naively. Here are the patterns mature companies use:</p>
+
+    <ul class="checklist">
+      <li><strong>Spot/Preemptible instances for stateless workloads:</strong> Use spot for batch jobs and stateless services. K8s handles pod evictions gracefully if you set PodDisruptionBudgets and use re-queue patterns.</li>
+      <li><strong>Right-sizing with VPA recommendations:</strong> Run VPA in Off mode for 2 weeks to collect data, then apply recommendations to reduce over-provisioned requests.</li>
+      <li><strong>Node bin-packing with Karpenter consolidation:</strong> Karpenter continuously tries to consolidate pods onto fewer, cheaper nodes and terminates the empties.</li>
+      <li><strong>Scale-to-zero with KEDA:</strong> Background jobs, cron workers, and dev environments can drop to 0 replicas when idle, eliminating idle compute costs.</li>
+      <li><strong>Resource quotas to prevent waste:</strong> Teams without quotas tend to over-request "just in case." Namespace quotas force right-sizing conversations early.</li>
+    </ul>
+
+
+    <!-- ─────────────────── SECTION 10 ─────────────────── -->
+    <h2><span class="heading-icon">🔄</span>Stateful Workloads: StatefulSets</h2>
+
+    <p>Deployments are for stateless services. For stateful services — databases, Kafka brokers,
+    Elasticsearch nodes — K8s provides <strong>StatefulSets</strong>. The key differences:</p>
+
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr><th>Property</th><th>Deployment</th><th>StatefulSet</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Pod identity</td>
+          <td>Random suffix (api-xk2j9)</td>
+          <td>Stable ordinal (kafka-0, kafka-1, kafka-2)</td>
+        </tr>
+        <tr>
+          <td>Storage</td>
+          <td>Shared or ephemeral</td>
+          <td>Each pod gets its own PersistentVolumeClaim</td>
+        </tr>
+        <tr>
+          <td>DNS</td>
+          <td>Shared Service DNS</td>
+          <td>Per-pod DNS: kafka-0.kafka.namespace.svc</td>
+        </tr>
+        <tr>
+          <td>Scaling order</td>
+          <td>Parallel (all at once)</td>
+          <td>Sequential (0 before 1, 1 before 2)</td>
+        </tr>
+        <tr>
+          <td>Deletion order</td>
+          <td>Random</td>
+          <td>Reverse order (n-1, n-2 … 0)</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>Running databases in K8s: think carefully</strong>
+        <p>Many senior engineers argue that running production databases (Postgres, MySQL) in K8s
+        adds operational complexity without much benefit — managed cloud databases (RDS, Cloud SQL)
+        are often a better default. K8s StatefulSets shine for infrastructure-adjacent stateful services
+        like Kafka, Elasticsearch, and Redis Cluster where you need tight control over pod topology.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── INTERVIEW BOX ─────────────────── -->
+    <div class="interview-box">
+      <h3>🎯 Interview Question Bank</h3>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "Design a system that handles 10× traffic spikes automatically."</div>
+        <div class="interview-hint">
+          Strong answer: HPA with custom RPS metrics → Karpenter for rapid node scaling → pre-warmed
+          node pools for sub-60s readiness → <strong>KEDA on queue depth</strong> for background
+          processors so they scale independently from the API tier. Mention
+          <strong>readiness probes</strong> and connection draining to ensure no dropped requests during scale-up.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "How would you do a zero-downtime deployment for a service with 100M daily users?"</div>
+        <div class="interview-hint">
+          Strong answer: <strong>Canary deployment</strong> (1% → 10% → 50% → 100%) using weighted
+          Ingress or a service mesh, with automated rollback triggered by error rate SLO breach.
+          Pair with <strong>readiness + liveness probes</strong>, PodDisruptionBudgets to prevent
+          over-aggressive node drain, and <strong>graceful shutdown</strong> (SIGTERM handler) to finish
+          in-flight requests.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "How does K8s handle node failures? What happens to the pods?"</div>
+        <div class="interview-hint">
+          Strong answer: The <strong>Node controller</strong> in the controller-manager marks the node
+          NotReady after a heartbeat timeout (~40s). After a grace period (~5 min by default via
+          <code>pod-eviction-timeout</code>), pods are evicted and rescheduled. Services stop routing
+          to their IPs within seconds via endpoint controller. For faster recovery, tune
+          <strong>tolerationSeconds</strong> on pods and ensure enough spare capacity via
+          <strong>cluster overprovisioning</strong> (dummy low-priority pods that can be evicted instantly).
+        </div>
+      </div>
+
+      <div>
+        <div class="interview-q">Q: "What's the difference between HPA and Cluster Autoscaler, and why do you need both?"</div>
+        <div class="interview-hint">
+          Strong answer: HPA scales <strong>pods</strong> (app layer), CA scales <strong>nodes</strong>
+          (infrastructure layer). You need both because: HPA reacts fast (seconds) but can't get pods
+          running if there's no node capacity. CA reacts slowly (minutes) but provides the capacity
+          for HPA's pods to land on. They're complementary, not alternatives.
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── KEY TAKEAWAYS ─────────────────── -->
+    <h2><span class="heading-icon">🧾</span>Key Takeaways</h2>
+
+    <ul class="checklist">
+      <li>K8s operates on a <strong>reconciliation loop</strong> — you declare desired state, it continuously converges to it.</li>
+      <li>Scaling has three layers: HPA (pods), CA/Karpenter (nodes), KEDA (event-driven / scale-to-zero).</li>
+      <li>Deployments are for stateless; StatefulSets for stateful services with stable identity and storage.</li>
+      <li>Zero-downtime deploys require: rolling update strategy + readiness probes + PodDisruptionBudgets.</li>
+      <li>Multi-region HA needs multiple clusters + a global LB, not just multiple AZs in one cluster.</li>
+      <li>Cost optimization: spot instances + VPA right-sizing + Karpenter consolidation + KEDA scale-to-zero.</li>
+      <li>Hard multi-tenancy requires separate clusters — namespaces are logical isolation only.</li>
+    </ul>
+
+
+    <!-- Footer -->
+    <div class="footer">
+      <span>System Design Crash Course · Chapter 01</span>
+      <a href="#" class="footer-next">Chapter 02: Load Balancing &amp; Traffic Management →</a>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  const hamburgerBtn = document.getElementById('hamburger-btn');
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+
+  // Toggle drawer
+  hamburgerBtn.addEventListener('click', function() {
+    mobileNavDrawer.classList.toggle('open');
+  });
+
+  // Close drawer when a link is clicked
+  const navLinks = mobileNavDrawer.querySelectorAll('nav a');
+  navLinks.forEach(link => {
+    link.addEventListener('click', function() {
+      mobileNavDrawer.classList.remove('open');
+    });
+  });
+
+  // Close drawer when clicking outside
+  document.addEventListener('click', function(event) {
+    const isClickInsideDrawer = mobileNavDrawer.contains(event.target);
+    const isClickOnHamburger = hamburgerBtn.contains(event.target);
+    if (!isClickInsideDrawer && !isClickOnHamburger) {
+      mobileNavDrawer.classList.remove('open');
+    }
+  });
+</script>
+
+</body>
+</html>

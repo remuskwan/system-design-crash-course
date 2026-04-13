@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Design Crash Course — Event-Driven Architecture & Message Systems</title>
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #1f2937;
+      --border:    #30363d;
+      --accent:    #f97316;   /* event-driven orange */
+      --accent2:   #fb923c;
+      --green:     #3fb950;
+      --yellow:    #d29922;
+      --red:       #f85149;
+      --purple:    #bc8cff;
+      --blue:      #326ce5;
+      --blue2:     #00b4d8;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --code-bg:   #161b22;
+      --radius:    10px;
+      font-size: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.7;
+    }
+
+    /* ─── Layout ────────────────────────────────────────────────── */
+    .page-wrapper { display: flex; min-height: 100vh; }
+
+    /* ─── Sidebar ───────────────────────────────────────────────── */
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 24px 16px;
+    }
+
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .sidebar-logo .logo-text { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .sidebar-logo .logo-sub  { font-size: 11px; color: var(--muted); }
+
+    .sidebar-section-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--muted);
+      margin: 16px 0 8px 8px;
+    }
+
+    .sidebar nav a {
+      display: block; padding: 7px 12px; border-radius: 6px;
+      font-size: 13.5px; color: var(--muted); text-decoration: none;
+      transition: background 0.15s, color 0.15s; margin-bottom: 2px;
+    }
+
+    .sidebar nav a:hover { background: var(--surface2); color: var(--text); }
+    .sidebar nav a.active { background: rgba(249,115,22,0.18); color: var(--accent2); font-weight: 600; }
+    .sidebar nav a .nav-icon { margin-right: 8px; }
+
+    /* ─── Main ──────────────────────────────────────────────────── */
+    main { flex: 1; max-width: 900px; padding: 48px 56px; overflow-x: hidden; }
+
+    /* ─── Chapter Header ────────────────────────────────────────── */
+    .chapter-eyebrow {
+      font-size: 12px; font-weight: 700; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--accent2); margin-bottom: 12px;
+    }
+
+    h1.chapter-title {
+      font-size: 2.4rem; font-weight: 800; line-height: 1.2; margin-bottom: 16px;
+      background: linear-gradient(135deg, #e6edf3 0%, var(--accent2) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    .chapter-intro {
+      font-size: 1.05rem; color: var(--muted);
+      max-width: 680px; margin-bottom: 40px; line-height: 1.8;
+    }
+
+    /* ─── TL;DR Card ────────────────────────────────────────────── */
+    .tldr-card {
+      background: linear-gradient(135deg, rgba(249,115,22,0.12), rgba(251,146,60,0.08));
+      border: 1px solid rgba(249,115,22,0.3);
+      border-radius: var(--radius); padding: 20px 24px; margin-bottom: 44px;
+    }
+
+    .tldr-card h3 {
+      font-size: 12px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--accent2); margin-bottom: 10px;
+    }
+
+    .tldr-card ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .tldr-card ul li::before { content: "→ "; color: var(--accent2); font-weight: 700; }
+    .tldr-card ul li { font-size: 14px; color: var(--text); }
+
+    /* ─── Section Headings ──────────────────────────────────────── */
+    h2 {
+      font-size: 1.5rem; font-weight: 700; color: var(--text);
+      margin-top: 52px; margin-bottom: 16px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+
+    h2 .heading-icon { margin-right: 10px; font-size: 1.1rem; }
+
+    h3 { font-size: 1.05rem; font-weight: 700; color: var(--accent2); margin-top: 28px; margin-bottom: 10px; }
+
+    p { margin-bottom: 14px; color: var(--text); }
+
+    /* ─── Diagrams ──────────────────────────────────────────────── */
+    .diagram {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px; margin: 24px 0 32px; overflow-x: auto;
+    }
+
+    .diagram-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 20px;
+    }
+
+    /* ─── Event Flow Diagram ────────────────────────────────────── */
+    .event-flow {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .flow-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 100px;
+    }
+
+    .flow-node-box {
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      border: 1.5px solid;
+      min-width: 90px;
+    }
+
+    .flow-node-box.producer { background: rgba(63,185,80,0.12); border-color: var(--green); color: var(--green); }
+    .flow-node-box.broker   { background: rgba(249,115,22,0.12); border-color: var(--accent); color: var(--accent2); }
+    .flow-node-box.consumer { background: rgba(50,108,229,0.12); border-color: var(--blue); color: var(--blue2); }
+    .flow-node-box.topic    { background: rgba(188,140,255,0.12); border-color: var(--purple); color: var(--purple); }
+
+    .flow-node-label { font-size: 10px; color: var(--muted); text-align: center; }
+
+    .flow-arrow {
+      font-size: 20px;
+      color: var(--muted);
+      padding: 0 8px;
+      flex-shrink: 0;
+    }
+
+    /* ─── Kafka Architecture ────────────────────────────────────── */
+    .kafka-arch { display: flex; flex-direction: column; gap: 16px; }
+
+    .kafka-tier {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 16px;
+    }
+
+    .kafka-tier-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.8px;
+      text-transform: uppercase; margin-bottom: 12px;
+    }
+
+    .kafka-tier.zk-tier   { border-color: rgba(210,153,34,0.4); }
+    .kafka-tier.zk-tier   .kafka-tier-title { color: var(--yellow); }
+    .kafka-tier.broker-tier { border-color: rgba(249,115,22,0.4); }
+    .kafka-tier.broker-tier .kafka-tier-title { color: var(--accent2); }
+    .kafka-tier.client-tier { border-color: rgba(63,185,80,0.4); }
+    .kafka-tier.client-tier .kafka-tier-title { color: var(--green); }
+
+    .partition-strip {
+      display: flex; flex-direction: column; gap: 4px; margin-top: 10px;
+    }
+
+    .partition-row {
+      display: flex; gap: 2px; align-items: center;
+    }
+
+    .partition-label {
+      font-size: 10px; color: var(--muted); width: 70px; flex-shrink: 0; font-weight: 600;
+    }
+
+    .partition-offset {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 3px; padding: 3px 8px;
+      font-size: 10px; font-family: monospace; color: var(--muted);
+      min-width: 30px; text-align: center;
+    }
+
+    .partition-offset.committed { border-color: var(--accent); color: var(--accent2); background: rgba(249,115,22,0.1); }
+    .partition-offset.head      { border-color: var(--green); color: var(--green); background: rgba(63,185,80,0.1); }
+
+    /* ─── Component Boxes ───────────────────────────────────────── */
+    .component-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .component-box {
+      background: var(--bg); border-radius: 6px; padding: 8px 12px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--border);
+    }
+
+    .component-box.blue   { border-color: var(--blue); color: var(--blue2); }
+    .component-box.green  { border-color: var(--green); color: var(--green); }
+    .component-box.yellow { border-color: var(--yellow); color: var(--yellow); }
+    .component-box.purple { border-color: var(--purple); color: var(--purple); }
+    .component-box.orange { border-color: var(--accent); color: var(--accent2); }
+
+    .component-box small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+
+    /* ─── Flow Steps ────────────────────────────────────────────── */
+    .scaling-flow { display: flex; flex-direction: column; gap: 0; }
+
+    .flow-step { display: flex; align-items: flex-start; gap: 16px; }
+    .flow-connector { display: flex; flex-direction: column; align-items: center; gap: 0; }
+
+    .flow-dot {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; flex-shrink: 0;
+    }
+
+    .flow-dot.blue   { background: rgba(50,108,229,0.2);  border: 2px solid var(--blue);   color: var(--blue2); }
+    .flow-dot.green  { background: rgba(63,185,80,0.15);  border: 2px solid var(--green);  color: var(--green); }
+    .flow-dot.yellow { background: rgba(210,153,34,0.15); border: 2px solid var(--yellow); color: var(--yellow); }
+    .flow-dot.purple { background: rgba(188,140,255,0.15);border: 2px solid var(--purple); color: var(--purple); }
+    .flow-dot.orange { background: rgba(249,115,22,0.15); border: 2px solid var(--accent); color: var(--accent2); }
+
+    .flow-line { width: 2px; height: 28px; background: var(--border); margin: 2px 0; }
+
+    .flow-content { padding-top: 5px; padding-bottom: 22px; }
+    .flow-content strong { font-size: 14px; color: var(--text); }
+    .flow-content p { font-size: 13px; color: var(--muted); margin-top: 3px; margin-bottom: 0; }
+
+    /* ─── Info Callout ──────────────────────────────────────────── */
+    .callout {
+      border-radius: var(--radius); padding: 16px 20px; margin: 20px 0;
+      display: flex; gap: 14px;
+    }
+
+    .callout-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+    .callout-body { font-size: 14px; }
+    .callout-body strong { display: block; margin-bottom: 5px; font-size: 14px; }
+    .callout-body p { margin-bottom: 0; font-size: 14px; color: var(--muted); }
+
+    .callout.info { background: rgba(50,108,229,0.08);  border: 1px solid rgba(50,108,229,0.3); }
+    .callout.info .callout-icon { color: var(--blue2); }
+    .callout.info .callout-body strong { color: var(--blue2); }
+
+    .callout.tip  { background: rgba(63,185,80,0.07);  border: 1px solid rgba(63,185,80,0.3); }
+    .callout.tip .callout-icon { color: var(--green); }
+    .callout.tip .callout-body strong { color: var(--green); }
+
+    .callout.warn { background: rgba(210,153,34,0.08); border: 1px solid rgba(210,153,34,0.3); }
+    .callout.warn .callout-icon { color: var(--yellow); }
+    .callout.warn .callout-body strong { color: var(--yellow); }
+
+    .callout.orange { background: rgba(249,115,22,0.08); border: 1px solid rgba(249,115,22,0.3); }
+    .callout.orange .callout-icon { color: var(--accent2); }
+    .callout.orange .callout-body strong { color: var(--accent2); }
+
+    /* ─── Code Block ────────────────────────────────────────────── */
+    pre {
+      background: var(--code-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; overflow-x: auto;
+      margin: 20px 0; font-size: 13px; line-height: 1.6;
+    }
+
+    code {
+      font-family: "Fira Code", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      color: #e6edf3;
+    }
+
+    pre code .kw  { color: #ff7b72; }
+    pre code .str { color: #a5d6ff; }
+    pre code .num { color: #f2cc60; }
+    pre code .cm  { color: #6e7681; }
+    pre code .key { color: #79c0ff; }
+    pre code .val { color: #a5d6ff; }
+    pre code .fn  { color: #d2a8ff; }
+
+    /* ─── Comparison Table ──────────────────────────────────────── */
+    .compare-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 13.5px; }
+
+    .compare-table th {
+      background: var(--surface2); color: var(--accent2);
+      padding: 10px 16px; text-align: left;
+      font-size: 12px; letter-spacing: 0.5px;
+      border: 1px solid var(--border);
+    }
+
+    .compare-table td {
+      padding: 10px 16px; border: 1px solid var(--border);
+      color: var(--muted); vertical-align: top;
+    }
+
+    .compare-table tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .compare-table td:first-child { color: var(--text); font-weight: 600; }
+
+    /* ─── Delivery Guarantee Cards ──────────────────────────────── */
+    .guarantee-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px; margin: 20px 0;
+    }
+
+    .guarantee-card {
+      border-radius: var(--radius); padding: 18px; border: 1px solid;
+    }
+
+    .guarantee-card.at-most { border-color: var(--yellow); background: rgba(210,153,34,0.07); }
+    .guarantee-card.at-least { border-color: var(--blue); background: rgba(50,108,229,0.07); }
+    .guarantee-card.exactly  { border-color: var(--green); background: rgba(63,185,80,0.07); }
+
+    .guarantee-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .guarantee-card.at-most  .guarantee-title { color: var(--yellow); }
+    .guarantee-card.at-least .guarantee-title { color: var(--blue2); }
+    .guarantee-card.exactly  .guarantee-title { color: var(--green); }
+
+    .guarantee-body { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+
+    /* ─── Company Cards ─────────────────────────────────────────── */
+    .company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 24px 0; }
+
+    .company-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; transition: border-color 0.2s;
+    }
+
+    .company-card:hover { border-color: var(--accent); }
+
+    .company-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+
+    .company-logo {
+      width: 36px; height: 36px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+
+    .company-name { font-size: 15px; font-weight: 700; color: var(--text); }
+    .company-tag  { font-size: 11px; color: var(--muted); }
+
+    .company-detail { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+
+    .stat-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .stat-pill { font-size: 11px; padding: 3px 8px; border-radius: 20px; font-weight: 600; }
+    .stat-pill.blue   { background: rgba(50,108,229,0.15);  color: var(--blue2);   border: 1px solid rgba(50,108,229,0.3); }
+    .stat-pill.green  { background: rgba(63,185,80,0.12);   color: var(--green);   border: 1px solid rgba(63,185,80,0.3); }
+    .stat-pill.yellow { background: rgba(210,153,34,0.12);  color: var(--yellow);  border: 1px solid rgba(210,153,34,0.3); }
+    .stat-pill.purple { background: rgba(188,140,255,0.12); color: var(--purple);  border: 1px solid rgba(188,140,255,0.3); }
+    .stat-pill.orange { background: rgba(249,115,22,0.12);  color: var(--accent2); border: 1px solid rgba(249,115,22,0.3); }
+
+    /* ─── Interview Box ─────────────────────────────────────────── */
+    .interview-box {
+      background: linear-gradient(135deg, rgba(188,140,255,0.07), rgba(249,115,22,0.07));
+      border: 1px solid rgba(188,140,255,0.3);
+      border-radius: var(--radius); padding: 22px 24px; margin: 32px 0;
+    }
+
+    .interview-box h3 {
+      color: var(--purple); font-size: 13px; letter-spacing: 1px;
+      text-transform: uppercase; margin-bottom: 14px; margin-top: 0;
+    }
+
+    .interview-q   { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
+    .interview-hint { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .interview-hint strong { color: var(--purple); }
+
+    /* ─── Checklist ─────────────────────────────────────────────── */
+    .checklist { list-style: none; margin: 10px 0 16px; }
+    .checklist li {
+      padding: 5px 0; font-size: 14px; color: var(--text);
+      display: flex; gap: 10px;
+    }
+    .checklist li::before { content: "✓"; color: var(--green); font-weight: 700; flex-shrink: 0; }
+
+    /* ─── Pattern Cards ─────────────────────────────────────────── */
+    .pattern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin: 20px 0; }
+
+    .pattern-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+
+    .pattern-name { font-size: 13px; font-weight: 700; color: var(--accent2); margin-bottom: 6px; }
+    .pattern-desc { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+
+    /* ─── Footer ────────────────────────────────────────────────── */
+    .footer {
+      margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; color: var(--muted);
+    }
+
+    .footer-next {
+      color: var(--accent2); text-decoration: none;
+      font-weight: 600; display: flex; align-items: center; gap: 6px;
+    }
+
+    /* ─── Scrollbar ─────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* ─── Responsive ────────────────────────────────────────────── */
+    /* ─── Mobile Header ─────────────────────────────────────────── */
+    .mobile-header {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+    }
+
+    .mobile-header-left {
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-back-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-back-btn:active { background: var(--surface2); }
+
+    .mobile-header-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 0 12px;
+    }
+
+    .mobile-hamburger {
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-hamburger:active { background: var(--surface2); }
+
+    /* ─── Mobile Nav Drawer ────────────────────────────────────────── */
+    .mobile-nav-drawer {
+      display: none;
+      position: absolute;
+      top: 56px;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      max-height: calc(100vh - 56px);
+      overflow-y: auto;
+      z-index: 999;
+      animation: slideDown 0.2s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .mobile-nav-drawer.open { display: block; }
+
+    .mobile-nav-drawer-content {
+      padding: 16px;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 16px 0 8px 0;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label:first-child {
+      margin-top: 0;
+    }
+
+    .mobile-nav-drawer nav a {
+      display: block;
+      padding: 12px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+      margin-bottom: 2px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-nav-drawer nav a:hover { background: var(--surface2); color: var(--text); }
+    .mobile-nav-drawer nav a.active { background: rgba(249, 115, 22, 0.18); color: var(--accent2); font-weight: 600; }
+    .mobile-nav-drawer nav a .nav-icon { margin-right: 10px; }
+
+    /* ─── Responsive ────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .mobile-header { display: flex; }
+      main { padding: 28px 20px; }
+      h1.chapter-title { font-size: 1.8rem; }
+
+      /* Stack flex layouts on mobile */
+      .event-flow { flex-direction: column; }
+      .kafka-tier { flex-direction: column; }
+
+      /* Scrollable tables */
+      .compare-table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 20px 0; }
+      .compare-table { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ MOBILE HEADER ═══════════════════ -->
+<div class="mobile-header">
+  <div class="mobile-header-left">
+    <a href="index.html" class="mobile-back-btn">←</a>
+    <div class="mobile-header-title">System Design</div>
+  </div>
+  <button class="mobile-hamburger" id="hamburger-btn">☰</button>
+</div>
+
+<!-- ═══════════════════ MOBILE NAV DRAWER ═══════════════════ -->
+<div class="mobile-nav-drawer" id="mobile-nav-drawer">
+  <div class="mobile-nav-drawer-content">
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#"><span class="nav-icon">📐</span>Scalability Basics</a>
+      <a href="#"><span class="nav-icon">🔗</span>CAP Theorem</a>
+      <a href="#"><span class="nav-icon">⚖️</span>Load Balancing</a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="01-kubernetes-scaling.html"><span class="nav-icon">☸</span>Kubernetes & Containers</a>
+      <a href="#"><span class="nav-icon">🐳</span>Docker & Images</a>
+      <a href="#"><span class="nav-icon">🌐</span>Service Meshes</a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="03-databases-at-scale.html"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="#" class="active"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </div>
+</div>
+
+<div class="page-wrapper">
+
+  <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+  <aside class="sidebar">
+    <a href="index.html" style="text-decoration:none;" class="sidebar-logo">
+      <div class="logo-icon">⚙</div>
+      <div>
+        <div class="logo-text">System Design</div>
+        <div class="logo-sub">Crash Course</div>
+      </div>
+    </a>
+
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#"><span class="nav-icon">📐</span>Scalability Basics</a>
+      <a href="#"><span class="nav-icon">🔗</span>CAP Theorem</a>
+      <a href="#"><span class="nav-icon">⚖️</span>Load Balancing</a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="01-kubernetes-scaling.html"><span class="nav-icon">☸</span>Kubernetes &amp; Containers</a>
+      <a href="#"><span class="nav-icon">🐳</span>Docker &amp; Images</a>
+      <a href="#"><span class="nav-icon">🌐</span>Service Meshes</a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="03-databases-at-scale.html"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="#" class="active"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#" class="active"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </aside>
+
+  <!-- ═══════════════════ MAIN ═══════════════════════ -->
+  <main>
+
+    <div class="chapter-eyebrow">Chapter 02 · Data &amp; Patterns</div>
+    <h1 class="chapter-title">Event-Driven Architecture &amp; Message Systems</h1>
+    <p class="chapter-intro">
+      Event-driven architecture (EDA) is how modern distributed systems decouple services, absorb traffic
+      spikes, and guarantee reliable data flow — even when parts of the system are down.
+      Kafka, RabbitMQ, SQS, and Kinesis are interview staples, and knowing <em>when</em> to use each
+      is what separates senior candidates from mid-level ones.
+    </p>
+
+    <div class="tldr-card">
+      <h3>⚡ TL;DR — What you need to know</h3>
+      <ul>
+        <li>EDA replaces synchronous request/response with asynchronous events — producers emit, consumers react independently.</li>
+        <li><strong>Message queues</strong> (SQS, RabbitMQ) are point-to-point: each message is consumed once. Use for task workers and job queues.</li>
+        <li><strong>Event streams</strong> (Kafka, Kinesis) are durable logs: messages are retained and can be replayed. Use for audit trails, analytics, and fan-out.</li>
+        <li>Kafka's power comes from <strong>partitions + consumer groups</strong> — horizontal scaling with ordering guarantees per partition.</li>
+        <li>Delivery guarantees (at-most-once / at-least-once / exactly-once) have real trade-offs — know which your system needs and why.</li>
+        <li>The <strong>Outbox Pattern</strong> is the correct way to atomically publish events with database writes — critical for distributed consistency.</li>
+      </ul>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 1 ─────────────────── -->
+    <h2><span class="heading-icon">🤔</span>Why Event-Driven? The Problem with Synchronous Calls</h2>
+
+    <p>
+      In a synchronous, request/response architecture, Service A calls Service B directly and waits for a response.
+      This is simple and easy to reason about — but it creates tight coupling that breaks down at scale.
+    </p>
+
+    <div class="scaling-flow">
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot orange">1</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Cascading failures</strong>
+          <p>If the Order Service calls Payment, Inventory, and Notification synchronously, a slow Notification service holds up every order. One slow dependency becomes everyone's problem.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot orange">2</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Tight coupling</strong>
+          <p>The caller must know the exact API, location, and availability of the callee. Adding a new consumer means modifying the producer. Services can't evolve independently.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot orange">3</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>No traffic absorption</strong>
+          <p>A sudden traffic spike hits every service in the call chain simultaneously. Without a buffer, downstream services must scale instantly or drop requests.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot green">✓</div>
+        </div>
+        <div class="flow-content">
+          <strong>Event-driven solves all three</strong>
+          <p>Producers emit events without knowing who consumes them. Consumers process at their own pace. The broker buffers traffic. Services are decoupled in time, space, and implementation.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout info">
+      <span class="callout-icon">💡</span>
+      <div class="callout-body">
+        <strong>The core mental model</strong>
+        <p>Think of events as facts that happened: "Order #1234 was placed." Producers emit facts. Consumers decide what to do about them. This inversion of control is the essence of event-driven design.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 2 ─────────────────── -->
+    <h2><span class="heading-icon">🧱</span>Core Components: Producers, Brokers &amp; Consumers</h2>
+
+    <p>Every event-driven system has three fundamental roles, regardless of which technology you use.</p>
+
+    <div class="diagram">
+      <div class="diagram-title">Event-Driven Architecture — Core Flow</div>
+      <div class="event-flow">
+        <div class="flow-node">
+          <div class="flow-node-box producer">Order Service</div>
+          <div class="flow-node-label">Producer</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node">
+          <div class="flow-node-box topic">orders topic<br><small style="font-weight:400;font-size:10px;color:var(--muted)">partition 0–3</small></div>
+          <div class="flow-node-label">Broker (Kafka)</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="flow-node">
+            <div class="flow-node-box consumer">Payment Svc</div>
+            <div class="flow-node-label">Consumer Group A</div>
+          </div>
+          <div class="flow-node">
+            <div class="flow-node-box consumer">Inventory Svc</div>
+            <div class="flow-node-label">Consumer Group B</div>
+          </div>
+          <div class="flow-node">
+            <div class="flow-node-box consumer">Analytics Svc</div>
+            <div class="flow-node-label">Consumer Group C</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Producer</h3>
+    <p>The service that creates and publishes events. It knows nothing about who consumes them.
+    A well-designed producer emits events that describe <em>what happened</em>, not <em>what consumers should do</em>.
+    Bad: <code>send-payment-email</code>. Good: <code>order.placed</code>.</p>
+
+    <h3>Broker</h3>
+    <p>The middleware that receives, stores, and routes events. It decouples producers from consumers in time
+    (consumers can be offline) and in space (consumers don't need to know the producer's address).
+    The broker's durability, throughput, and ordering guarantees are the primary axis for choosing a technology.</p>
+
+    <h3>Consumer</h3>
+    <p>The service that subscribes to events and reacts to them. Multiple consumer groups can independently
+    process the same event stream — Payment, Inventory, and Analytics all read the <code>orders</code> topic
+    at their own pace, each maintaining their own cursor (offset) into the log.</p>
+
+
+    <!-- ─────────────────── SECTION 3 ─────────────────── -->
+    <h2><span class="heading-icon">📨</span>Message Queues: Point-to-Point Processing</h2>
+
+    <p>
+      Message queues implement a <strong>work queue</strong> model: a message is placed in a queue and
+      delivered to exactly one consumer. Once acknowledged, it's gone. This is the right primitive for
+      background jobs, task workers, and anything where each unit of work should be processed once.
+    </p>
+
+    <h3>How queues work</h3>
+    <p>
+      Producers send messages to a named queue. A pool of worker consumers competes to receive messages.
+      The broker delivers each message to one worker. The worker processes it and sends an acknowledgement (ACK).
+      If the ACK doesn't arrive (worker crashes), the broker redelivers the message to another worker.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">SQS / RabbitMQ — Work Queue Pattern</div>
+      <div class="kafka-arch">
+        <div class="kafka-tier client-tier">
+          <div class="kafka-tier-title">📤 Producers</div>
+          <div class="component-grid">
+            <div class="component-box green">API Server<small>sends "resize-image" job</small></div>
+            <div class="component-box green">Upload Service<small>sends "transcode-video" job</small></div>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--muted);margin:-4px 0;">↓</div>
+        <div class="kafka-tier broker-tier">
+          <div class="kafka-tier-title">📋 Queue (SQS / RabbitMQ)</div>
+          <div class="component-grid">
+            <div class="component-box orange">Message 1<small>visibility timeout: 30s</small></div>
+            <div class="component-box orange">Message 2<small>in flight → Worker A</small></div>
+            <div class="component-box orange">Message 3<small>waiting...</small></div>
+            <div class="component-box orange">Message 4<small>waiting...</small></div>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--muted);margin:-4px 0;">↓</div>
+        <div class="kafka-tier client-tier">
+          <div class="kafka-tier-title">⚙ Workers (Consumer Pool)</div>
+          <div class="component-grid">
+            <div class="component-box green">Worker A<small>processing msg 2 → ACK → deleted</small></div>
+            <div class="component-box green">Worker B<small>idle, polling...</small></div>
+            <div class="component-box green">Worker C<small>idle, polling...</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Key queue mechanics</h3>
+    <p><strong>Visibility timeout</strong> — When a consumer receives a message, it becomes invisible to other
+    consumers for a configurable window (e.g., 30s). If the consumer ACKs before timeout, the message is deleted.
+    If it crashes, the message reappears and is retried. This is what gives queues their at-least-once guarantee.</p>
+
+    <p><strong>Dead Letter Queue (DLQ)</strong> — After N failed processing attempts, the message is moved to a
+    separate DLQ instead of retrying forever. This prevents a poison-pill message (one that always crashes the
+    worker) from blocking the entire queue. Every production queue setup should have a DLQ and an alert on it.</p>
+
+    <p><strong>FIFO vs. Standard</strong> — Standard queues offer maximum throughput but may deliver messages
+    out of order or more than once. FIFO queues guarantee ordering and exactly-once delivery within a message group,
+    but throughput is capped (~3,000 msg/s with batching in SQS FIFO).</p>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>Queue depth is your primary scaling signal</strong>
+        <p>If queue depth is growing, your consumers can't keep up. Alarm on queue depth and auto-scale your
+        worker fleet with KEDA (in Kubernetes) or an Auto Scaling Group based on the ApproximateNumberOfMessages metric.
+        Don't alarm only on CPU — a fast worker that fetches a slow-to-process message will look healthy on CPU while the queue grows.</p>
+      </div>
+    </div>
+
+    <h3>RabbitMQ vs. SQS</h3>
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Dimension</th>
+          <th>Amazon SQS</th>
+          <th>RabbitMQ</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Model</td>
+          <td>Managed, serverless</td>
+          <td>Self-hosted (or CloudAMQP)</td>
+        </tr>
+        <tr>
+          <td>Protocol</td>
+          <td>HTTP/HTTPS (pull)</td>
+          <td>AMQP (push + pull)</td>
+        </tr>
+        <tr>
+          <td>Routing</td>
+          <td>Queue-to-queue only</td>
+          <td>Exchanges + routing keys (flexible fan-out, topic, direct)</td>
+        </tr>
+        <tr>
+          <td>Message TTL</td>
+          <td>Up to 14 days</td>
+          <td>Configurable</td>
+        </tr>
+        <tr>
+          <td>Throughput</td>
+          <td>Virtually unlimited (Standard)</td>
+          <td>~50k msg/s (single broker, tuned)</td>
+        </tr>
+        <tr>
+          <td>Replay</td>
+          <td>❌ No (message deleted after ACK)</td>
+          <td>❌ No</td>
+        </tr>
+        <tr>
+          <td>Best for</td>
+          <td>AWS-native stacks, serverless Lambda consumers</td>
+          <td>Complex routing, RPC-over-message, polyglot environments</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 4 ─────────────────── -->
+    <h2><span class="heading-icon">🌊</span>Event Streaming: Kafka &amp; the Durable Log</h2>
+
+    <p>
+      Kafka (and AWS Kinesis) operate on a fundamentally different model from queues.
+      Instead of messages being deleted after consumption, Kafka stores events in a
+      <strong>durable, ordered, immutable log</strong>. Consumers read from the log at their own pace,
+      tracking their position with an <strong>offset</strong>. This enables replay, multiple independent
+      consumers, and time-travel queries — capabilities that queues simply don't have.
+    </p>
+
+    <h3>Kafka Architecture Deep Dive</h3>
+
+    <p>
+      A Kafka cluster consists of <strong>brokers</strong> (servers that store data), organized around
+      <strong>topics</strong> (named streams of events). Topics are split into <strong>partitions</strong>
+      — the unit of parallelism. Each partition is an ordered log replicated across multiple brokers.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Kafka Cluster — Topics, Partitions, Offsets &amp; Consumer Groups</div>
+      <div class="kafka-arch">
+
+        <div class="kafka-tier broker-tier">
+          <div class="kafka-tier-title">📦 Topic: "orders" (replication factor: 3)</div>
+          <div class="partition-strip">
+            <div class="partition-row">
+              <div class="partition-label">Partition 0</div>
+              <div class="partition-offset committed">0</div>
+              <div class="partition-offset committed">1</div>
+              <div class="partition-offset committed">2</div>
+              <div class="partition-offset committed">3</div>
+              <div class="partition-offset head">4 ←HEAD</div>
+            </div>
+            <div class="partition-row">
+              <div class="partition-label">Partition 1</div>
+              <div class="partition-offset committed">0</div>
+              <div class="partition-offset committed">1</div>
+              <div class="partition-offset head">2 ←HEAD</div>
+            </div>
+            <div class="partition-row">
+              <div class="partition-label">Partition 2</div>
+              <div class="partition-offset committed">0</div>
+              <div class="partition-offset committed">1</div>
+              <div class="partition-offset committed">2</div>
+              <div class="partition-offset committed">3</div>
+              <div class="partition-offset committed">4</div>
+              <div class="partition-offset head">5 ←HEAD</div>
+            </div>
+            <div class="partition-row">
+              <div class="partition-label">Partition 3</div>
+              <div class="partition-offset committed">0</div>
+              <div class="partition-offset committed">1</div>
+              <div class="partition-offset head">2 ←HEAD</div>
+            </div>
+          </div>
+          <div style="margin-top:10px;font-size:11px;color:var(--muted);">
+            <span style="color:var(--accent2);">■</span> committed offset &nbsp;
+            <span style="color:var(--green);">■</span> latest (head) offset
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px;">
+          <div class="kafka-tier client-tier">
+            <div class="kafka-tier-title">Consumer Group: payments-svc</div>
+            <div class="component-grid">
+              <div class="component-box green">Consumer 1<small>reads P0 &amp; P1</small></div>
+              <div class="component-box green">Consumer 2<small>reads P2 &amp; P3</small></div>
+            </div>
+            <p style="font-size:11px;color:var(--muted);margin-top:8px;margin-bottom:0;">At offset 3 on P0 — replaying from offset 0 after a bug fix.</p>
+          </div>
+          <div class="kafka-tier client-tier">
+            <div class="kafka-tier-title">Consumer Group: analytics-svc</div>
+            <div class="component-grid">
+              <div class="component-box green">Consumer 1<small>reads P0</small></div>
+              <div class="component-box green">Consumer 2<small>reads P1</small></div>
+              <div class="component-box green">Consumer 3<small>reads P2</small></div>
+              <div class="component-box green">Consumer 4<small>reads P3</small></div>
+            </div>
+            <p style="font-size:11px;color:var(--muted);margin-top:8px;margin-bottom:0;">At HEAD — consuming in real-time for dashboards.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <h3>Partitions — the key to Kafka's scalability</h3>
+    <p>
+      Each partition is assigned to exactly one consumer within a consumer group at any time.
+      This means you can scale throughput by adding partitions (more parallelism) and adding consumers
+      (more workers). The ceiling: <strong>you can never have more active consumers in a group than
+      partitions</strong>. Extra consumers sit idle, waiting for a rebalance.
+    </p>
+
+    <p>
+      Kafka guarantees ordering only <em>within</em> a partition. To ensure all events for a specific
+      entity (e.g., all events for <code>order_id: 1234</code>) are processed in order, use the entity ID
+      as the <strong>partition key</strong>. Kafka hashes the key to consistently route to the same partition.
+    </p>
+
+    <h3>Consumer Groups &amp; Rebalancing</h3>
+    <p>
+      When a consumer joins or leaves a group, Kafka triggers a <strong>rebalance</strong>: partitions
+      are redistributed among the active consumers. During a rebalance, consumption pauses — this is a
+      common source of latency spikes. Strategies like <strong>Cooperative Sticky Assignor</strong>
+      minimize rebalance scope by only moving partitions that need to move.
+    </p>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <div class="callout-body">
+        <strong>Interview tip: partition count sizing</strong>
+        <p>A rule of thumb: start with 3–6× the expected number of consumers per group, to leave headroom
+        for scaling. Changing partition count after creation is painful — you lose ordering guarantees and
+        may need to migrate data. Plan for future scale upfront.</p>
+      </div>
+    </div>
+
+    <h3>Retention — replay and time-travel</h3>
+    <p>
+      Unlike queues, Kafka retains messages for a configurable duration (e.g., 7 days) or size (e.g., 1TB per partition).
+      This enables powerful patterns: replaying events to rebuild a read model, onboarding a new service that needs
+      historical data, debugging by re-running a consumer against past events, or powering event sourcing.
+    </p>
+
+    <pre><code><span class="cm"># Topic configuration — retention and compaction</span>
+<span class="key">retention.ms</span>=<span class="num">604800000</span>          <span class="cm"># 7 days</span>
+<span class="key">retention.bytes</span>=<span class="num">1073741824</span>       <span class="cm"># 1 GB per partition</span>
+<span class="key">cleanup.policy</span>=<span class="val">compact</span>           <span class="cm"># keep only latest value per key (event sourcing)</span>
+<span class="key">min.insync.replicas</span>=<span class="num">2</span>           <span class="cm"># require 2 replicas to ACK a write</span>
+
+<span class="cm"># Producer — durability config</span>
+<span class="key">acks</span>=<span class="val">all</span>                         <span class="cm"># wait for all ISR replicas to ACK</span>
+<span class="key">enable.idempotence</span>=<span class="val">true</span>          <span class="cm"># exactly-once semantics at the producer</span>
+<span class="key">retries</span>=<span class="num">2147483647</span>               <span class="cm"># retry until success</span>
+
+<span class="cm"># Consumer — offset management</span>
+<span class="key">auto.offset.reset</span>=<span class="val">earliest</span>      <span class="cm"># new consumer group starts from beginning</span>
+<span class="key">enable.auto.commit</span>=<span class="val">false</span>        <span class="cm"># commit offsets manually after processing</span></code></pre>
+
+    <h3>Log Compaction</h3>
+    <p>
+      When <code>cleanup.policy=compact</code>, Kafka retains only the <em>most recent</em> value for each key,
+      indefinitely. This turns Kafka into a <strong>key-value store backed by an event log</strong> — perfect
+      for materializing the current state of entities. A <code>null</code> value (tombstone) signals deletion.
+    </p>
+
+
+    <!-- ─────────────────── SECTION 5 ─────────────────── -->
+    <h2><span class="heading-icon">🎯</span>Delivery Guarantees</h2>
+
+    <p>
+      One of the most important decisions in any messaging system is the delivery guarantee.
+      Higher guarantees come with higher complexity and lower throughput — understand the trade-offs.
+    </p>
+
+    <div class="guarantee-grid">
+      <div class="guarantee-card at-most">
+        <div class="guarantee-title">⚡ At-Most-Once</div>
+        <div class="guarantee-body">
+          Message delivered zero or one times. If the consumer crashes after receiving but before processing, the
+          message is lost. <em>Fastest, simplest.</em>
+          <br><br>
+          <strong style="color:var(--yellow);">When to use:</strong> metrics, logging, real-time analytics where occasional loss is acceptable.
+        </div>
+      </div>
+      <div class="guarantee-card at-least">
+        <div class="guarantee-title">🔁 At-Least-Once</div>
+        <div class="guarantee-body">
+          Message always delivered, but may be delivered more than once (on crash/retry). Consumer
+          <strong>must be idempotent</strong> — processing the same message twice should be safe.
+          <br><br>
+          <strong style="color:var(--blue2);">When to use:</strong> almost everything. It's the default for SQS, RabbitMQ, and Kafka with manual commits.
+        </div>
+      </div>
+      <div class="guarantee-card exactly">
+        <div class="guarantee-title">✅ Exactly-Once</div>
+        <div class="guarantee-body">
+          Message delivered and processed exactly once, even in the presence of failures.
+          Requires coordination between broker and consumer storage (e.g., Kafka transactions + idempotent producers).
+          <br><br>
+          <strong style="color:var(--green);">When to use:</strong> financial transactions, inventory deduction — anywhere double-processing is catastrophic.
+        </div>
+      </div>
+    </div>
+
+    <div class="callout info">
+      <span class="callout-icon">💡</span>
+      <div class="callout-body">
+        <strong>Idempotency is your friend</strong>
+        <p>Even with exactly-once brokers, network partitions mean your consumer may process a message and
+        then fail before ACKing — causing redelivery. The robust approach: design consumers to be idempotent
+        (e.g., use a deduplication key in a DB check) and accept at-least-once delivery at the broker level.
+        Exactly-once at the consumer is then achieved cheaply.</p>
+      </div>
+    </div>
+
+    <h3>Kafka Transactions — exactly-once in practice</h3>
+    <p>
+      Kafka supports exactly-once semantics (EOS) through <strong>transactional producers</strong> and
+      <strong>idempotent consumers</strong>. A producer can atomically write to multiple partitions and
+      mark the transaction committed. Consumers configured with <code>isolation.level=read_committed</code>
+      only see committed data. This is how Kafka Streams achieves exactly-once processing internally.
+    </p>
+
+    <pre><code><span class="cm">// Java — Kafka transactional producer</span>
+<span class="fn">producer</span>.<span class="fn">initTransactions</span>();
+
+<span class="kw">try</span> {
+  <span class="fn">producer</span>.<span class="fn">beginTransaction</span>();
+
+  <span class="fn">producer</span>.<span class="fn">send</span>(<span class="kw">new</span> <span class="fn">ProducerRecord</span>(<span class="str">"payments"</span>, key, paymentEvent));
+  <span class="fn">producer</span>.<span class="fn">send</span>(<span class="kw">new</span> <span class="fn">ProducerRecord</span>(<span class="str">"audit-log"</span>, key, auditEvent));
+
+  <span class="cm">// Atomically commit offsets AND the transaction</span>
+  <span class="fn">producer</span>.<span class="fn">sendOffsetsToTransaction</span>(offsetsToCommit, consumerGroupMetadata);
+  <span class="fn">producer</span>.<span class="fn">commitTransaction</span>();
+
+} <span class="kw">catch</span> (Exception e) {
+  <span class="fn">producer</span>.<span class="fn">abortTransaction</span>();  <span class="cm">// all-or-nothing rollback</span>
+}</code></pre>
+
+
+    <!-- ─────────────────── SECTION 6 ─────────────────── -->
+    <h2><span class="heading-icon">🧩</span>Essential Patterns</h2>
+
+    <p>These patterns come up repeatedly in system design interviews and real production systems.</p>
+
+    <h3>The Outbox Pattern — atomically writing and publishing</h3>
+    <p>
+      The classic distributed systems problem: you want to save a database record <em>and</em> publish an event.
+      If you do them separately, one might succeed and the other fail — leaving your system in an inconsistent state.
+    </p>
+    <p>
+      The solution: write both the business record and an event row to the same database in a single transaction.
+      A separate <strong>relay process</strong> (e.g., Debezium using CDC) reads the outbox table and publishes
+      events to Kafka. The relay can retry safely because publishing is idempotent.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Outbox Pattern — Atomic Write + Reliable Publish</div>
+      <div class="kafka-arch">
+        <div class="kafka-tier client-tier">
+          <div class="kafka-tier-title">Order Service — Single DB Transaction</div>
+          <div class="component-grid">
+            <div class="component-box green">INSERT orders<small>order_id, status='placed'</small></div>
+            <div class="component-box green">INSERT outbox<small>event: order.placed, payload: {...}</small></div>
+          </div>
+          <p style="font-size:12px;color:var(--muted);margin-top:8px;margin-bottom:0;">Both writes succeed or both fail. Atomicity guaranteed by the DB transaction.</p>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--muted);margin:2px 0;">↓</div>
+        <div class="kafka-tier zk-tier">
+          <div class="kafka-tier-title">Debezium / CDC Relay</div>
+          <div class="component-grid">
+            <div class="component-box yellow">Reads outbox table via WAL<small>Change Data Capture</small></div>
+            <div class="component-box yellow">Publishes to Kafka<small>at-least-once, idempotent</small></div>
+            <div class="component-box yellow">Marks event published<small>or deletes outbox row</small></div>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--muted);margin:2px 0;">↓</div>
+        <div class="kafka-tier broker-tier">
+          <div class="kafka-tier-title">Kafka Topic: "orders"</div>
+          <div class="component-grid">
+            <div class="component-box orange">event: order.placed<small>consumers read independently</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Key patterns at a glance</h3>
+    <div class="pattern-grid">
+      <div class="pattern-card">
+        <div class="pattern-name">📬 Dead Letter Queue (DLQ)</div>
+        <div class="pattern-desc">After N failed processing attempts, route the message to a separate queue for investigation. Prevents a poison-pill message from blocking the queue forever. Alert on DLQ depth.</div>
+      </div>
+      <div class="pattern-card">
+        <div class="pattern-name">📢 Fan-out / Pub-Sub</div>
+        <div class="pattern-desc">One event delivered to multiple consumers (e.g., SNS → multiple SQS queues). Each consumer gets their own copy. Use for notifications, cache invalidation, and cross-service data propagation.</div>
+      </div>
+      <div class="pattern-card">
+        <div class="pattern-name">🔄 Saga Pattern</div>
+        <div class="pattern-desc">Manage distributed transactions across services via a sequence of events. Each step publishes a success or failure event. On failure, compensating transactions undo previous steps.</div>
+      </div>
+      <div class="pattern-card">
+        <div class="pattern-name">🏗️ Event Sourcing</div>
+        <div class="pattern-desc">Store state as a sequence of events, not current values. Replay events to reconstruct state at any point in time. Pairs naturally with Kafka's durable log and log compaction.</div>
+      </div>
+      <div class="pattern-card">
+        <div class="pattern-name">📸 CQRS</div>
+        <div class="pattern-desc">Command Query Responsibility Segregation — separate write models (commands) from read models (queries). Events published on writes drive denormalized read models optimized for queries.</div>
+      </div>
+      <div class="pattern-card">
+        <div class="pattern-name">⏱️ Backpressure</div>
+        <div class="pattern-desc">Consumers signal they're overwhelmed and producers slow down. In Kafka, this is natural — producers don't wait for consumers. In gRPC streaming, flow control provides explicit backpressure.</div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 7 ─────────────────── -->
+    <h2><span class="heading-icon">⚖️</span>Choosing the Right Tool</h2>
+
+    <p>This is the most common "trap" question in interviews. Don't just pick Kafka by default. Match the tool to the requirements.</p>
+
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Requirement</th>
+          <th>Best Fit</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Background job processing (resize image, send email)</td>
+          <td>SQS / RabbitMQ</td>
+          <td>Work queue model. Each job processed once. Simple, cost-effective.</td>
+        </tr>
+        <tr>
+          <td>Real-time event streaming, millions of events/sec</td>
+          <td>Apache Kafka</td>
+          <td>High throughput, durable log, horizontal scaling via partitions.</td>
+        </tr>
+        <tr>
+          <td>Fan-out: one event, many consumers</td>
+          <td>Kafka or SNS+SQS</td>
+          <td>Kafka consumer groups each read independently. SNS fans out to multiple SQS queues.</td>
+        </tr>
+        <tr>
+          <td>Audit trail / event replay needed</td>
+          <td>Kafka / Kinesis</td>
+          <td>Durable, replayable log. Queues delete messages after consumption.</td>
+        </tr>
+        <tr>
+          <td>AWS-native, serverless architecture</td>
+          <td>SQS + Lambda / Kinesis + Lambda</td>
+          <td>Fully managed, scales to zero, integrates natively with AWS services.</td>
+        </tr>
+        <tr>
+          <td>Complex message routing (topic exchanges, RPC)</td>
+          <td>RabbitMQ</td>
+          <td>AMQP exchanges enable header-based, topic-based, and direct routing patterns.</td>
+        </tr>
+        <tr>
+          <td>Exactly-once with a database sink</td>
+          <td>Kafka + Kafka Connect</td>
+          <td>Transactional producers + connectors with exactly-once sink semantics.</td>
+        </tr>
+        <tr>
+          <td>Time-series / clickstream analytics</td>
+          <td>Kinesis Data Streams</td>
+          <td>AWS-native, integrates with Kinesis Analytics, Firehose, and S3.</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <div class="callout-body">
+        <strong>The one-sentence decision rule</strong>
+        <p>If you need to process each message once and move on → use a <strong>queue</strong>. If you need
+        to retain, replay, or fan-out events to multiple independent consumers → use a <strong>log (Kafka/Kinesis)</strong>.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 8 ─────────────────── -->
+    <h2><span class="heading-icon">🏢</span>How Real Companies Use This</h2>
+
+    <div class="company-grid">
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🔗</div>
+          <div>
+            <div class="company-name">LinkedIn</div>
+            <div class="company-tag">Kafka's birthplace</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          LinkedIn built Kafka in 2011 to handle activity stream data (page views, messages, likes) at scale.
+          They needed to pipeline data to Hadoop for analytics while also serving real-time feeds.
+          Today they run Kafka at billions of messages per day across thousands of topics.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill orange">Billions of msgs/day</span>
+          <span class="stat-pill green">Activity streams</span>
+          <span class="stat-pill blue">Real-time feeds</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🚗</div>
+          <div>
+            <div class="company-name">Uber</div>
+            <div class="company-tag">Microservices + events</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Uber's dispatch platform routes trip events through Kafka — driver location updates,
+          rider requests, trip state changes. Each update is a message; downstream services react
+          independently. They also use Kafka for surge pricing (real-time demand aggregation) and
+          fraud detection (windowed anomaly detection on the event stream).
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill orange">Location events</span>
+          <span class="stat-pill yellow">Surge pricing</span>
+          <span class="stat-pill purple">Fraud detection</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🏠</div>
+          <div>
+            <div class="company-name">Airbnb</div>
+            <div class="company-tag">Outbox + Saga</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Airbnb's booking flow spans payment, inventory, notifications, and host messaging.
+          They use the Saga pattern with Kafka — each step publishes a success/failure event.
+          The Outbox Pattern ensures booking records and events are written atomically, even
+          across services owned by different teams.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill green">Saga pattern</span>
+          <span class="stat-pill blue">Outbox pattern</span>
+          <span class="stat-pill orange">Booking flow</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🎵</div>
+          <div>
+            <div class="company-name">Spotify</div>
+            <div class="company-tag">Event sourcing at scale</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Spotify streams user events (plays, skips, searches, playlist edits) to Kafka and uses
+          event sourcing to maintain listening history and recommendation state. Kafka's log compaction
+          keeps the latest state per user without unbounded storage growth. Their "Discover Weekly"
+          pipeline reads from these event streams.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill green">Event sourcing</span>
+          <span class="stat-pill purple">Recommendations</span>
+          <span class="stat-pill yellow">Log compaction</span>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── INTERVIEW QUESTIONS ─────────────────── -->
+    <div class="interview-box">
+      <h3>🎯 Common Interview Questions</h3>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "Design a notification system for an e-commerce platform that needs to send email, SMS, and push notifications."</div>
+        <div class="interview-hint">
+          Strong answer: Order service publishes <code>order.placed</code> to Kafka. A <strong>fan-out topology</strong>:
+          three independent consumer groups — EmailWorker, SMSWorker, PushWorker — each read from the same topic.
+          Each worker has its own DLQ. Scale workers independently (SMS is slower than email). Use
+          <strong>idempotency keys</strong> per notification so retries don't send duplicates. Store send status
+          in a DB to support "resend" UI. For user preferences (opt-out of SMS), load from cache before sending.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "How would you guarantee that a payment event is never lost or duplicated?"</div>
+        <div class="interview-hint">
+          Strong answer: <strong>Outbox Pattern</strong> to atomically write payment record + outbox event in one DB transaction.
+          Kafka producer with <code>acks=all</code> + idempotent producer. Consumer with <code>enable.auto.commit=false</code>,
+          committing offset only after persisting result to DB. Use a <strong>deduplication table</strong> keyed on
+          event ID for exactly-once consumer semantics. Kafka Transactions if you need atomic multi-topic writes.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "Your Kafka consumer group is falling behind — lag is growing. How do you debug and fix it?"</div>
+        <div class="interview-hint">
+          Strong answer: First, measure with <code>kafka-consumer-groups.sh --describe</code> — identify which partitions
+          have the highest lag. Check consumer CPU/memory for saturation. Profile the processing loop for slow operations
+          (DB calls, external API calls). Fixes in order of preference: (1) <strong>increase parallelism</strong>
+          — more consumers up to partition count; (2) <strong>optimize the hot path</strong> — batch DB writes,
+          async external calls; (3) <strong>increase partition count</strong> to allow more consumers (requires careful
+          key-routing review); (4) as a last resort, <strong>replay from an earlier offset</strong> after fixing the
+          slow consumer, with a separate fast-lane consumer group catching up.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "When would you choose SQS over Kafka?"</div>
+        <div class="interview-hint">
+          Strong answer: SQS when: (1) you're in an AWS ecosystem and want zero ops overhead; (2) the work queue model
+          fits — each message processed once and deleted; (3) you need Lambda as a consumer (SQS triggers Lambda natively);
+          (4) message volume is moderate and replay isn't needed. Kafka when: (1) you need durable, replayable event logs;
+          (2) multiple independent consumer groups need to read the same stream; (3) throughput is very high (millions/sec);
+          (4) you need ordering guarantees with high throughput. The key differentiator: <strong>replay</strong> and
+          <strong>multiple independent consumers</strong> are Kafka's superpowers.
+        </div>
+      </div>
+
+      <div>
+        <div class="interview-q">Q: "Explain the Saga pattern and when you'd use it."</div>
+        <div class="interview-hint">
+          Strong answer: Saga coordinates a <strong>distributed transaction</strong> across services that each
+          have their own database — avoiding two-phase commit. Each step in the saga publishes a success event that
+          triggers the next step. If a step fails, it publishes a failure event that triggers
+          <strong>compensating transactions</strong> to undo prior steps. Two flavors: <strong>choreography</strong>
+          (services react to each other's events directly — simple but hard to trace) and <strong>orchestration</strong>
+          (a central saga orchestrator sends commands and awaits replies — easier to reason about, single point of failure).
+          Use Saga for: multi-service workflows like booking (reserve seat → charge card → issue ticket), where each
+          step is owned by a different service or team.
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── KEY TAKEAWAYS ─────────────────── -->
+    <h2><span class="heading-icon">🧾</span>Key Takeaways</h2>
+
+    <ul class="checklist">
+      <li>Event-driven architecture decouples services in time, space, and implementation — the core trade-off is complexity for resilience and scalability.</li>
+      <li>Message queues (SQS, RabbitMQ) are work queues — each message processed once. Log-based systems (Kafka, Kinesis) are durable, replayable streams.</li>
+      <li>Kafka's scalability comes from partitions — more partitions = more consumer parallelism, but ordering is only guaranteed within a partition.</li>
+      <li>Delivery guarantees: at-most-once (fastest), at-least-once (default, requires idempotent consumers), exactly-once (Kafka transactions + careful consumer design).</li>
+      <li>The Outbox Pattern is the correct way to atomically publish events alongside database writes — don't publish from application code after a DB write.</li>
+      <li>Design consumers to be idempotent first — then delivery guarantees become an optimization, not a correctness requirement.</li>
+      <li>Every production queue needs a Dead Letter Queue and an alert on DLQ depth. A growing DLQ means data loss is happening.</li>
+      <li>Kafka consumer lag is your primary health metric for streaming pipelines — alert on it and have a runbook for reducing it.</li>
+    </ul>
+
+
+    <!-- Footer -->
+    <div class="footer">
+      <span>System Design Crash Course · Chapter 02</span>
+      <a href="#" class="footer-next">Chapter 03: Databases at Scale →</a>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  const hamburgerBtn = document.getElementById('hamburger-btn');
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+
+  // Toggle drawer
+  hamburgerBtn.addEventListener('click', function() {
+    mobileNavDrawer.classList.toggle('open');
+  });
+
+  // Close drawer when a link is clicked
+  const navLinks = mobileNavDrawer.querySelectorAll('nav a');
+  navLinks.forEach(link => {
+    link.addEventListener('click', function() {
+      mobileNavDrawer.classList.remove('open');
+    });
+  });
+
+  // Close drawer when clicking outside
+  document.addEventListener('click', function(event) {
+    const isClickInsideDrawer = mobileNavDrawer.contains(event.target);
+    const isClickOnHamburger = hamburgerBtn.contains(event.target);
+    if (!isClickInsideDrawer && !isClickOnHamburger) {
+      mobileNavDrawer.classList.remove('open');
+    }
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Design Crash Course</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --surface2: #1f2937;
+      --border:   #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --green:    #3fb950;
+      --yellow:   #d29922;
+      --purple:   #bc8cff;
+      --radius:   10px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.7;
+      min-height: 100vh;
+    }
+
+    /* ─── Hero ──────────────────────────────────────────────────── */
+    .hero {
+      text-align: center;
+      padding: 80px 24px 60px;
+      border-bottom: 1px solid var(--border);
+      background: radial-gradient(ellipse at 50% 0%, rgba(99,102,241,0.12) 0%, transparent 70%);
+    }
+
+    .hero-badge {
+      display: inline-block;
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--purple);
+      background: rgba(188,140,255,0.1);
+      border: 1px solid rgba(188,140,255,0.3);
+      border-radius: 20px;
+      padding: 4px 14px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 18px;
+      background: linear-gradient(135deg, #e6edf3 0%, #a5b4fc 60%, #818cf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-sub {
+      font-size: 1.1rem;
+      color: var(--muted);
+      max-width: 580px;
+      margin: 0 auto 36px;
+      line-height: 1.8;
+    }
+
+    .hero-stats {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .hero-stat {
+      text-align: center;
+    }
+
+    .hero-stat-num {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .hero-stat-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ─── Main Layout ───────────────────────────────────────────── */
+    .content {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 56px 24px 80px;
+    }
+
+    /* ─── Section Header ────────────────────────────────────────── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      margin-top: 52px;
+    }
+
+    .section-header:first-of-type { margin-top: 0; }
+
+    .section-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--muted);
+    }
+
+    .section-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ─── Chapter Grid ──────────────────────────────────────────── */
+    .chapter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    /* ─── Chapter Card ──────────────────────────────────────────── */
+    .chapter-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      text-decoration: none;
+      display: block;
+      transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chapter-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--card-accent, #6366f1);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .chapter-card:hover {
+      border-color: var(--card-accent, #6366f1);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+
+    .chapter-card:hover::before { opacity: 1; }
+
+    .chapter-card.coming-soon {
+      opacity: 0.5;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .card-icon {
+      font-size: 26px;
+      line-height: 1;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .card-chapter {
+      font-size: 10px; font-weight: 700; letter-spacing: 1px;
+      text-transform: uppercase; color: var(--muted);
+    }
+
+    .card-status {
+      font-size: 10px; font-weight: 600;
+      padding: 2px 8px; border-radius: 20px;
+    }
+
+    .card-status.available {
+      background: rgba(63,185,80,0.12);
+      color: var(--green);
+      border: 1px solid rgba(63,185,80,0.3);
+    }
+
+    .card-status.soon {
+      background: rgba(139,148,158,0.12);
+      color: var(--muted);
+      border: 1px solid rgba(139,148,158,0.25);
+    }
+
+    .card-title {
+      font-size: 15px; font-weight: 700;
+      color: var(--text); margin-bottom: 8px;
+      line-height: 1.3;
+    }
+
+    .card-desc {
+      font-size: 12.5px; color: var(--muted);
+      line-height: 1.55; margin-bottom: 16px;
+    }
+
+    .card-tags {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+
+    .card-tag {
+      font-size: 10px; font-weight: 600;
+      padding: 2px 8px; border-radius: 20px;
+      background: var(--surface2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    /* ─── Interview Tips Banner ─────────────────────────────────── */
+    .tips-banner {
+      background: linear-gradient(135deg, rgba(188,140,255,0.08), rgba(99,102,241,0.08));
+      border: 1px solid rgba(188,140,255,0.25);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-top: 56px;
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .tips-icon { font-size: 2rem; flex-shrink: 0; }
+
+    .tips-body { flex: 1; min-width: 200px; }
+
+    .tips-title {
+      font-size: 15px; font-weight: 700; color: var(--purple);
+      margin-bottom: 8px;
+    }
+
+    .tips-list {
+      list-style: none; display: flex; flex-direction: column; gap: 5px;
+    }
+
+    .tips-list li {
+      font-size: 13px; color: var(--muted);
+    }
+
+    .tips-list li::before {
+      content: "→ ";
+      color: var(--purple);
+      font-weight: 700;
+    }
+
+    /* ─── Footer ────────────────────────────────────────────────── */
+    .footer {
+      text-align: center;
+      padding: 32px 24px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* ─── Scrollbar ─────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    @media (max-width: 768px) {
+      .chapter-grid { grid-template-columns: 1fr; }
+      .hero-stats { gap: 24px; flex-direction: column; }
+    }
+
+    @media (max-width: 600px) {
+      .hero { padding: 48px 20px 40px; }
+      .hero-stats { gap: 16px; }
+      .hero-stat { padding: 12px 0; }
+      .content { padding: 36px 16px 60px; }
+    }
+
+    @media (max-width: 480px) {
+      .hero { padding: 40px 16px 32px; }
+      h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); }
+      .hero-sub { font-size: 1rem; margin-bottom: 24px; }
+      .hero-stats { gap: 12px; }
+      .hero-stat-num { font-size: 1.4rem; }
+      .hero-stat-label { font-size: 11px; }
+      .content { padding: 28px 12px 48px; }
+      .section-header { margin-bottom: 16px; margin-top: 36px; }
+      .tips-banner { flex-direction: column; padding: 20px 16px; gap: 12px; }
+      .tips-icon { font-size: 1.6rem; }
+      .tips-body { flex: 1; min-width: auto; }
+      .tips-title { font-size: 13px; }
+      .tips-list li { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ HERO ═══ -->
+  <div class="hero">
+    <div class="hero-badge">Interview Prep · Mid &amp; Senior Level</div>
+    <h1>System Design<br>Crash Course</h1>
+    <p class="hero-sub">
+      Everything you need to design scalable, resilient distributed systems —
+      explained with real architectures, code, and interview-ready answers.
+    </p>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="hero-stat-num">3</div>
+        <div class="hero-stat-label">Chapters available</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-num">10+</div>
+        <div class="hero-stat-label">Interview questions</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-num">~45 min</div>
+        <div class="hero-stat-label">Per chapter</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CONTENT ═══ -->
+  <div class="content">
+
+    <!-- INFRASTRUCTURE -->
+    <div class="section-header">
+      <span class="section-label">Infrastructure</span>
+      <div class="section-line"></div>
+    </div>
+
+    <div class="chapter-grid">
+
+      <a href="01-kubernetes-scaling.html" class="chapter-card" style="--card-accent: #326ce5;">
+        <div class="card-top">
+          <div class="card-icon">☸️</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 01</span>
+            <span class="card-status available">Available</span>
+          </div>
+        </div>
+        <div class="card-title">Kubernetes &amp; Container Orchestration</div>
+        <div class="card-desc">Control planes, worker nodes, HPA, Cluster Autoscaler, KEDA, rolling deploys, and StatefulSets. How K8s actually works under the hood.</div>
+        <div class="card-tags">
+          <span class="card-tag">Pods</span>
+          <span class="card-tag">HPA</span>
+          <span class="card-tag">Karpenter</span>
+          <span class="card-tag">Scaling</span>
+          <span class="card-tag">HA</span>
+        </div>
+      </a>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #00b4d8;">
+        <div class="card-top">
+          <div class="card-icon">🐳</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 03</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Docker &amp; Container Images</div>
+        <div class="card-desc">Image layers, multi-stage builds, security scanning, registries, and container runtime internals.</div>
+        <div class="card-tags">
+          <span class="card-tag">Dockerfile</span>
+          <span class="card-tag">Layers</span>
+          <span class="card-tag">Registry</span>
+        </div>
+      </div>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #3fb950;">
+        <div class="card-top">
+          <div class="card-icon">🌐</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 04</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Service Meshes &amp; Networking</div>
+        <div class="card-desc">Istio, Envoy, mTLS, traffic management, observability, and east-west traffic patterns.</div>
+        <div class="card-tags">
+          <span class="card-tag">Istio</span>
+          <span class="card-tag">Envoy</span>
+          <span class="card-tag">mTLS</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- DATA -->
+    <div class="section-header">
+      <span class="section-label">Data</span>
+      <div class="section-line"></div>
+    </div>
+
+    <div class="chapter-grid">
+
+      <a href="03-databases-at-scale.html" class="chapter-card" style="--card-accent: #d29922;">
+        <div class="card-top">
+          <div class="card-icon">🗄️</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 03</span>
+            <span class="card-status available">Available</span>
+          </div>
+        </div>
+        <div class="card-title">Databases at Scale</div>
+        <div class="card-desc">Sharding, replication, connection pooling, SQL vs NoSQL trade-offs, indexing, and ACID vs BASE — with real examples from Instagram, Discord, and Slack.</div>
+        <div class="card-tags">
+          <span class="card-tag">Sharding</span>
+          <span class="card-tag">Replication</span>
+          <span class="card-tag">NoSQL</span>
+          <span class="card-tag">Indexing</span>
+          <span class="card-tag">ACID</span>
+        </div>
+      </a>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #f85149;">
+        <div class="card-top">
+          <div class="card-icon">⚡</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 06</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Caching Strategies</div>
+        <div class="card-desc">Redis, Memcached, cache-aside vs write-through, eviction policies, cache stampedes, and CDN caching.</div>
+        <div class="card-tags">
+          <span class="card-tag">Redis</span>
+          <span class="card-tag">CDN</span>
+          <span class="card-tag">Eviction</span>
+        </div>
+      </div>
+
+      <a href="02-event-driven-design.html" class="chapter-card" style="--card-accent: #f97316;">
+        <div class="card-top">
+          <div class="card-icon">📨</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 02</span>
+            <span class="card-status available">Available</span>
+          </div>
+        </div>
+        <div class="card-title">Event-Driven Architecture &amp; Message Systems</div>
+        <div class="card-desc">Kafka, SQS, RabbitMQ, delivery guarantees, the Outbox Pattern, Saga, fan-out, and when to use queues vs. streams.</div>
+        <div class="card-tags">
+          <span class="card-tag">Kafka</span>
+          <span class="card-tag">SQS</span>
+          <span class="card-tag">Outbox</span>
+          <span class="card-tag">Saga</span>
+          <span class="card-tag">Streaming</span>
+        </div>
+      </a>
+
+    </div>
+
+    <!-- FOUNDATIONS -->
+    <div class="section-header">
+      <span class="section-label">Foundations</span>
+      <div class="section-line"></div>
+    </div>
+
+    <div class="chapter-grid">
+
+      <div class="chapter-card coming-soon" style="--card-accent: #a5b4fc;">
+        <div class="card-top">
+          <div class="card-icon">📐</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 07</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Scalability Fundamentals</div>
+        <div class="card-desc">Vertical vs. horizontal scaling, latency vs. throughput, back-of-envelope math, and the art of capacity estimation.</div>
+        <div class="card-tags">
+          <span class="card-tag">Estimation</span>
+          <span class="card-tag">Throughput</span>
+          <span class="card-tag">Latency</span>
+        </div>
+      </div>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #fb923c;">
+        <div class="card-top">
+          <div class="card-icon">🔗</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 08</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">CAP Theorem &amp; Consistency</div>
+        <div class="card-desc">Consistency, Availability, Partition tolerance — what the theorem actually means, PACELC, and real-world implications.</div>
+        <div class="card-tags">
+          <span class="card-tag">CAP</span>
+          <span class="card-tag">Consistency</span>
+          <span class="card-tag">PACELC</span>
+        </div>
+      </div>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #34d399;">
+        <div class="card-top">
+          <div class="card-icon">⚖️</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 09</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Load Balancing &amp; Traffic Management</div>
+        <div class="card-desc">L4 vs. L7 load balancing, algorithms, health checks, sticky sessions, and global traffic routing with DNS.</div>
+        <div class="card-tags">
+          <span class="card-tag">L7</span>
+          <span class="card-tag">Round Robin</span>
+          <span class="card-tag">Global LB</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- PATTERNS -->
+    <div class="section-header">
+      <span class="section-label">Patterns</span>
+      <div class="section-line"></div>
+    </div>
+
+    <div class="chapter-grid">
+
+      <div class="chapter-card coming-soon" style="--card-accent: #c084fc;">
+        <div class="card-top">
+          <div class="card-icon">🧩</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 10</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Microservices Design</div>
+        <div class="card-desc">Service boundaries, domain-driven design, inter-service communication patterns, and the monolith migration playbook.</div>
+        <div class="card-tags">
+          <span class="card-tag">DDD</span>
+          <span class="card-tag">gRPC</span>
+          <span class="card-tag">Boundaries</span>
+        </div>
+      </div>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #f87171;">
+        <div class="card-top">
+          <div class="card-icon">🛡️</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 11</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Rate Limiting &amp; Resilience</div>
+        <div class="card-desc">Token bucket, leaky bucket, sliding window, circuit breakers, bulkheads, retries with exponential backoff.</div>
+        <div class="card-tags">
+          <span class="card-tag">Token Bucket</span>
+          <span class="card-tag">Circuit Breaker</span>
+          <span class="card-tag">Backoff</span>
+        </div>
+      </div>
+
+      <div class="chapter-card coming-soon" style="--card-accent: #38bdf8;">
+        <div class="card-top">
+          <div class="card-icon">🌍</div>
+          <div class="card-meta">
+            <span class="card-chapter">Chapter 12</span>
+            <span class="card-status soon">Coming soon</span>
+          </div>
+        </div>
+        <div class="card-title">Multi-Region &amp; Disaster Recovery</div>
+        <div class="card-desc">Active-active vs. active-passive, RTO/RPO, data replication strategies, failover automation, and chaos engineering.</div>
+        <div class="card-tags">
+          <span class="card-tag">Active-Active</span>
+          <span class="card-tag">RTO/RPO</span>
+          <span class="card-tag">Failover</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TIPS BANNER -->
+    <div class="tips-banner">
+      <div class="tips-icon">🎯</div>
+      <div class="tips-body">
+        <div class="tips-title">How to use this course for interview prep</div>
+        <ul class="tips-list">
+          <li>Read each chapter to build the mental model — don't just memorize answers.</li>
+          <li>Every chapter ends with real interview questions and strong-answer frameworks — practice saying them out loud.</li>
+          <li>For each topic, be ready to discuss: the problem it solves, its core trade-offs, and a real company that uses it.</li>
+          <li>Combine chapters — interviewers often ask questions that span multiple areas (e.g., K8s + Kafka + Caching together).</li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    System Design Crash Course · Built for mid &amp; senior-level interview preparation
+  </div>
+
+</body>
+</html>

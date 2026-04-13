@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Design Crash Course — Databases at Scale</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --surface2: #1f2937;
+      --border:   #30363d;
+      --accent:   #d29922;   /* gold / database yellow */
+      --accent2:  #e3b341;
+      --green:    #3fb950;
+      --red:      #f85149;
+      --purple:   #bc8cff;
+      --blue:     #326ce5;
+      --blue2:    #00b4d8;
+      --orange:   #f97316;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --code-bg:  #161b22;
+      --radius:   10px;
+      font-size: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.7;
+    }
+
+    .page-wrapper { display: flex; min-height: 100vh; }
+
+    /* ─── Sidebar ───────────────────────────────────────────────── */
+    .sidebar {
+      width: 260px; flex-shrink: 0;
+      background: var(--surface); border-right: 1px solid var(--border);
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+      padding: 24px 16px;
+    }
+
+    .sidebar-logo {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 28px; padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-logo .logo-icon {
+      width: 36px; height: 36px; background: var(--accent);
+      border-radius: 8px; display: flex; align-items: center;
+      justify-content: center; font-size: 18px;
+    }
+
+    .sidebar-logo .logo-text { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .sidebar-logo .logo-sub  { font-size: 11px; color: var(--muted); }
+
+    .sidebar-section-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--muted); margin: 16px 0 8px 8px;
+    }
+
+    .sidebar nav a {
+      display: block; padding: 7px 12px; border-radius: 6px;
+      font-size: 13.5px; color: var(--muted); text-decoration: none;
+      transition: background 0.15s, color 0.15s; margin-bottom: 2px;
+    }
+
+    .sidebar nav a:hover { background: var(--surface2); color: var(--text); }
+    .sidebar nav a.active { background: rgba(210,153,34,0.18); color: var(--accent2); font-weight: 600; }
+    .sidebar nav a .nav-icon { margin-right: 8px; }
+
+    /* ─── Main ──────────────────────────────────────────────────── */
+    main { flex: 1; max-width: 900px; padding: 48px 56px; overflow-x: hidden; }
+
+    /* ─── Chapter Header ────────────────────────────────────────── */
+    .chapter-eyebrow {
+      font-size: 12px; font-weight: 700; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--accent2); margin-bottom: 12px;
+    }
+
+    h1.chapter-title {
+      font-size: 2.4rem; font-weight: 800; line-height: 1.2; margin-bottom: 16px;
+      background: linear-gradient(135deg, #e6edf3 0%, var(--accent2) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    .chapter-intro {
+      font-size: 1.05rem; color: var(--muted);
+      max-width: 680px; margin-bottom: 40px; line-height: 1.8;
+    }
+
+    /* ─── TL;DR Card ────────────────────────────────────────────── */
+    .tldr-card {
+      background: linear-gradient(135deg, rgba(210,153,34,0.12), rgba(227,179,65,0.08));
+      border: 1px solid rgba(210,153,34,0.35);
+      border-radius: var(--radius); padding: 20px 24px; margin-bottom: 44px;
+    }
+
+    .tldr-card h3 {
+      font-size: 12px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: var(--accent2); margin-bottom: 10px;
+    }
+
+    .tldr-card ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .tldr-card ul li::before { content: "→ "; color: var(--accent2); font-weight: 700; }
+    .tldr-card ul li { font-size: 14px; color: var(--text); }
+
+    /* ─── Headings ──────────────────────────────────────────────── */
+    h2 {
+      font-size: 1.5rem; font-weight: 700; color: var(--text);
+      margin-top: 52px; margin-bottom: 16px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+
+    h2 .heading-icon { margin-right: 10px; font-size: 1.1rem; }
+    h3 { font-size: 1.05rem; font-weight: 700; color: var(--accent2); margin-top: 28px; margin-bottom: 10px; }
+    p { margin-bottom: 14px; color: var(--text); }
+
+    /* ─── Diagrams ──────────────────────────────────────────────── */
+    .diagram {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px; margin: 24px 0 32px; overflow-x: auto;
+    }
+
+    .diagram-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 20px;
+    }
+
+    /* ─── Replication diagram ───────────────────────────────────── */
+    .replication-layout {
+      display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap;
+    }
+
+    .db-node {
+      flex: 1; min-width: 140px;
+      background: var(--bg); border: 1.5px solid var(--border);
+      border-radius: 8px; padding: 14px; text-align: center;
+    }
+
+    .db-node.primary { border-color: var(--accent); }
+    .db-node.replica { border-color: rgba(63,185,80,0.5); }
+
+    .db-node-icon { font-size: 26px; margin-bottom: 6px; }
+    .db-node-title { font-size: 12px; font-weight: 700; }
+    .db-node.primary .db-node-title { color: var(--accent2); }
+    .db-node.replica .db-node-title { color: var(--green); }
+    .db-node-sub { font-size: 10px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+
+    .repl-arrow {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; color: var(--muted); font-size: 18px;
+      padding: 0 4px; align-self: center;
+    }
+
+    .repl-arrow-label { font-size: 9px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+
+    /* ─── Sharding diagram ──────────────────────────────────────── */
+    .shard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+    }
+
+    .shard-box {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px;
+    }
+
+    .shard-box.shard-0 { border-color: rgba(50,108,229,0.5); }
+    .shard-box.shard-1 { border-color: rgba(249,115,22,0.5); }
+    .shard-box.shard-2 { border-color: rgba(63,185,80,0.5); }
+    .shard-box.shard-3 { border-color: rgba(188,140,255,0.5); }
+
+    .shard-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+    .shard-box.shard-0 .shard-title { color: var(--blue2); }
+    .shard-box.shard-1 .shard-title { color: var(--orange); }
+    .shard-box.shard-2 .shard-title { color: var(--green); }
+    .shard-box.shard-3 .shard-title { color: var(--purple); }
+
+    .shard-row { font-size: 11px; color: var(--muted); padding: 3px 0; border-bottom: 1px solid var(--border); }
+    .shard-row:last-child { border-bottom: none; }
+
+    /* ─── NoSQL Cards ───────────────────────────────────────────── */
+    .nosql-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px; margin: 20px 0;
+    }
+
+    .nosql-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+
+    .nosql-type  { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
+    .nosql-name  { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .nosql-desc  { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin-bottom: 10px; }
+    .nosql-when  { font-size: 11.5px; color: var(--text); font-style: italic; }
+
+    /* ─── Component Boxes ───────────────────────────────────────── */
+    .component-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .component-box {
+      background: var(--bg); border-radius: 6px; padding: 8px 12px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--border);
+    }
+
+    .component-box.blue   { border-color: var(--blue);   color: var(--blue2); }
+    .component-box.green  { border-color: var(--green);  color: var(--green); }
+    .component-box.yellow { border-color: var(--accent); color: var(--accent2); }
+    .component-box.purple { border-color: var(--purple); color: var(--purple); }
+    .component-box.orange { border-color: var(--orange); color: var(--orange); }
+
+    .component-box small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+
+    /* ─── Flow Steps ────────────────────────────────────────────── */
+    .scaling-flow { display: flex; flex-direction: column; gap: 0; }
+    .flow-step { display: flex; align-items: flex-start; gap: 16px; }
+    .flow-connector { display: flex; flex-direction: column; align-items: center; gap: 0; }
+
+    .flow-dot {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; flex-shrink: 0;
+    }
+
+    .flow-dot.yellow { background: rgba(210,153,34,0.15); border: 2px solid var(--accent);  color: var(--accent2); }
+    .flow-dot.green  { background: rgba(63,185,80,0.15);  border: 2px solid var(--green);   color: var(--green); }
+    .flow-dot.blue   { background: rgba(50,108,229,0.2);  border: 2px solid var(--blue);    color: var(--blue2); }
+    .flow-dot.purple { background: rgba(188,140,255,0.15);border: 2px solid var(--purple);  color: var(--purple); }
+    .flow-dot.orange { background: rgba(249,115,22,0.15); border: 2px solid var(--orange);  color: var(--orange); }
+
+    .flow-line { width: 2px; height: 28px; background: var(--border); margin: 2px 0; }
+
+    .flow-content { padding-top: 5px; padding-bottom: 22px; }
+    .flow-content strong { font-size: 14px; color: var(--text); }
+    .flow-content p { font-size: 13px; color: var(--muted); margin-top: 3px; margin-bottom: 0; }
+
+    /* ─── Callouts ──────────────────────────────────────────────── */
+    .callout {
+      border-radius: var(--radius); padding: 16px 20px; margin: 20px 0; display: flex; gap: 14px;
+    }
+
+    .callout-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+    .callout-body { font-size: 14px; }
+    .callout-body strong { display: block; margin-bottom: 5px; font-size: 14px; }
+    .callout-body p { margin-bottom: 0; font-size: 14px; color: var(--muted); }
+
+    .callout.info   { background: rgba(50,108,229,0.08);  border: 1px solid rgba(50,108,229,0.3); }
+    .callout.info   .callout-icon { color: var(--blue2); }
+    .callout.info   .callout-body strong { color: var(--blue2); }
+
+    .callout.tip    { background: rgba(63,185,80,0.07);   border: 1px solid rgba(63,185,80,0.3); }
+    .callout.tip    .callout-icon { color: var(--green); }
+    .callout.tip    .callout-body strong { color: var(--green); }
+
+    .callout.warn   { background: rgba(210,153,34,0.08);  border: 1px solid rgba(210,153,34,0.3); }
+    .callout.warn   .callout-icon { color: var(--accent2); }
+    .callout.warn   .callout-body strong { color: var(--accent2); }
+
+    .callout.danger { background: rgba(248,81,73,0.08);   border: 1px solid rgba(248,81,73,0.3); }
+    .callout.danger .callout-icon { color: var(--red); }
+    .callout.danger .callout-body strong { color: var(--red); }
+
+    /* ─── Code Block ────────────────────────────────────────────── */
+    pre {
+      background: var(--code-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; overflow-x: auto;
+      margin: 20px 0; font-size: 13px; line-height: 1.6;
+    }
+
+    code {
+      font-family: "Fira Code", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      color: #e6edf3;
+    }
+
+    pre code .kw  { color: #ff7b72; }
+    pre code .str { color: #a5d6ff; }
+    pre code .num { color: #f2cc60; }
+    pre code .cm  { color: #6e7681; }
+    pre code .key { color: #79c0ff; }
+    pre code .val { color: #a5d6ff; }
+    pre code .fn  { color: #d2a8ff; }
+
+    /* ─── Comparison Table ──────────────────────────────────────── */
+    .compare-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 13.5px; }
+
+    .compare-table th {
+      background: var(--surface2); color: var(--accent2);
+      padding: 10px 16px; text-align: left; font-size: 12px;
+      letter-spacing: 0.5px; border: 1px solid var(--border);
+    }
+
+    .compare-table td {
+      padding: 10px 16px; border: 1px solid var(--border);
+      color: var(--muted); vertical-align: top;
+    }
+
+    .compare-table tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .compare-table td:first-child { color: var(--text); font-weight: 600; }
+
+    .badge {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      padding: 1px 7px; border-radius: 20px;
+    }
+
+    .badge.green  { background: rgba(63,185,80,0.15);   color: var(--green);   border: 1px solid rgba(63,185,80,0.3); }
+    .badge.red    { background: rgba(248,81,73,0.12);   color: var(--red);     border: 1px solid rgba(248,81,73,0.3); }
+    .badge.yellow { background: rgba(210,153,34,0.12);  color: var(--accent2); border: 1px solid rgba(210,153,34,0.3); }
+
+    /* ─── Index visual ──────────────────────────────────────────── */
+    .index-visual {
+      display: flex; gap: 0; align-items: stretch; flex-wrap: wrap;
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    }
+
+    .index-col {
+      flex: 1; min-width: 100px;
+      border-right: 1px solid var(--border);
+    }
+
+    .index-col:last-child { border-right: none; }
+
+    .index-col-header {
+      background: var(--surface2); padding: 8px 12px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.8px; color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .index-cell {
+      padding: 6px 12px; font-size: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .index-cell:last-child { border-bottom: none; }
+    .index-cell.key-col { color: var(--accent2); font-weight: 600; }
+    .index-cell.ptr-col { color: var(--blue2); font-family: monospace; font-size: 11px; }
+    .index-cell.data-col { color: var(--muted); }
+    .index-cell.highlight { background: rgba(210,153,34,0.1); }
+
+    /* ─── Company Cards ─────────────────────────────────────────── */
+    .company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 24px 0; }
+
+    .company-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; transition: border-color 0.2s;
+    }
+
+    .company-card:hover { border-color: var(--accent); }
+
+    .company-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+
+    .company-logo {
+      width: 36px; height: 36px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+
+    .company-name { font-size: 15px; font-weight: 700; color: var(--text); }
+    .company-tag  { font-size: 11px; color: var(--muted); }
+    .company-detail { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+
+    .stat-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .stat-pill { font-size: 11px; padding: 3px 8px; border-radius: 20px; font-weight: 600; }
+    .stat-pill.blue   { background: rgba(50,108,229,0.15);  color: var(--blue2);   border: 1px solid rgba(50,108,229,0.3); }
+    .stat-pill.green  { background: rgba(63,185,80,0.12);   color: var(--green);   border: 1px solid rgba(63,185,80,0.3); }
+    .stat-pill.yellow { background: rgba(210,153,34,0.12);  color: var(--accent2); border: 1px solid rgba(210,153,34,0.3); }
+    .stat-pill.purple { background: rgba(188,140,255,0.12); color: var(--purple);  border: 1px solid rgba(188,140,255,0.3); }
+    .stat-pill.orange { background: rgba(249,115,22,0.12);  color: var(--orange);  border: 1px solid rgba(249,115,22,0.3); }
+
+    /* ─── Interview Box ─────────────────────────────────────────── */
+    .interview-box {
+      background: linear-gradient(135deg, rgba(188,140,255,0.07), rgba(210,153,34,0.07));
+      border: 1px solid rgba(188,140,255,0.3);
+      border-radius: var(--radius); padding: 22px 24px; margin: 32px 0;
+    }
+
+    .interview-box h3 {
+      color: var(--purple); font-size: 13px; letter-spacing: 1px;
+      text-transform: uppercase; margin-bottom: 14px; margin-top: 0;
+    }
+
+    .interview-q    { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
+    .interview-hint { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .interview-hint strong { color: var(--purple); }
+
+    /* ─── Checklist ─────────────────────────────────────────────── */
+    .checklist { list-style: none; margin: 10px 0 16px; }
+    .checklist li { padding: 5px 0; font-size: 14px; color: var(--text); display: flex; gap: 10px; }
+    .checklist li::before { content: "✓"; color: var(--green); font-weight: 700; flex-shrink: 0; }
+
+    /* ─── Footer ────────────────────────────────────────────────── */
+    .footer {
+      margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; color: var(--muted);
+    }
+
+    .footer-next {
+      color: var(--accent2); text-decoration: none;
+      font-weight: 600; display: flex; align-items: center; gap: 6px;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* ─── Mobile Header ─────────────────────────────────────────── */
+    .mobile-header {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+    }
+
+    .mobile-header-left {
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-back-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-back-btn:active { background: var(--surface2); }
+
+    .mobile-header-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 0 12px;
+    }
+
+    .mobile-hamburger {
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mobile-hamburger:active { background: var(--surface2); }
+
+    /* ─── Mobile Nav Drawer ────────────────────────────────────────── */
+    .mobile-nav-drawer {
+      display: none;
+      position: absolute;
+      top: 56px;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      max-height: calc(100vh - 56px);
+      overflow-y: auto;
+      z-index: 999;
+      animation: slideDown 0.2s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .mobile-nav-drawer.open { display: block; }
+
+    .mobile-nav-drawer-content {
+      padding: 16px;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 16px 0 8px 0;
+    }
+
+    .mobile-nav-drawer .sidebar-section-label:first-child {
+      margin-top: 0;
+    }
+
+    .mobile-nav-drawer nav a {
+      display: block;
+      padding: 12px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+      margin-bottom: 2px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+    }
+
+    .mobile-nav-drawer nav a:hover { background: var(--surface2); color: var(--text); }
+    .mobile-nav-drawer nav a.active { background: rgba(210, 153, 34, 0.18); color: var(--accent2); font-weight: 600; }
+    .mobile-nav-drawer nav a .nav-icon { margin-right: 10px; }
+
+    /* ─── Responsive ────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .mobile-header { display: flex; }
+      main { padding: 28px 20px; }
+      h1.chapter-title { font-size: 1.8rem; }
+
+      /* Stack flex layouts on mobile */
+      .replication-layout { flex-direction: column; }
+      .shard-grid { grid-template-columns: 1fr; }
+
+      /* Scrollable tables */
+      .compare-table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 20px 0; }
+      .compare-table { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ MOBILE HEADER ═══════════════════ -->
+<div class="mobile-header">
+  <div class="mobile-header-left">
+    <a href="index.html" class="mobile-back-btn">←</a>
+    <div class="mobile-header-title">System Design</div>
+  </div>
+  <button class="mobile-hamburger" id="hamburger-btn">☰</button>
+</div>
+
+<!-- ═══════════════════ MOBILE NAV DRAWER ═══════════════════ -->
+<div class="mobile-nav-drawer" id="mobile-nav-drawer">
+  <div class="mobile-nav-drawer-content">
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#"><span class="nav-icon">📐</span>Scalability Basics</a>
+      <a href="#"><span class="nav-icon">🔗</span>CAP Theorem</a>
+      <a href="#"><span class="nav-icon">⚖️</span>Load Balancing</a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="01-kubernetes-scaling.html"><span class="nav-icon">☸</span>Kubernetes & Containers</a>
+      <a href="#"><span class="nav-icon">🐳</span>Docker & Images</a>
+      <a href="#"><span class="nav-icon">🌐</span>Service Meshes</a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="#" class="active"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="02-event-driven-design.html"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </div>
+</div>
+
+<div class="page-wrapper">
+
+  <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+  <aside class="sidebar">
+    <a href="index.html" style="text-decoration:none;" class="sidebar-logo">
+      <div class="logo-icon">⚙</div>
+      <div>
+        <div class="logo-text">System Design</div>
+        <div class="logo-sub">Crash Course</div>
+      </div>
+    </a>
+
+    <div class="sidebar-section-label">Foundations</div>
+    <nav>
+      <a href="#"><span class="nav-icon">📐</span>Scalability Basics</a>
+      <a href="#"><span class="nav-icon">🔗</span>CAP Theorem</a>
+      <a href="#"><span class="nav-icon">⚖️</span>Load Balancing</a>
+    </nav>
+
+    <div class="sidebar-section-label">Infrastructure</div>
+    <nav>
+      <a href="01-kubernetes-scaling.html"><span class="nav-icon">☸</span>Kubernetes &amp; Containers</a>
+      <a href="#"><span class="nav-icon">🐳</span>Docker &amp; Images</a>
+      <a href="#"><span class="nav-icon">🌐</span>Service Meshes</a>
+    </nav>
+
+    <div class="sidebar-section-label">Data</div>
+    <nav>
+      <a href="03-databases-at-scale.html" class="active"><span class="nav-icon">🗄️</span>Databases at Scale</a>
+      <a href="#"><span class="nav-icon">⚡</span>Caching Strategies</a>
+      <a href="02-event-driven-design.html"><span class="nav-icon">📨</span>Message Queues</a>
+    </nav>
+
+    <div class="sidebar-section-label">Patterns</div>
+    <nav>
+      <a href="#"><span class="nav-icon">🧩</span>Microservices</a>
+      <a href="#"><span class="nav-icon">🔄</span>Event-Driven Design</a>
+      <a href="#"><span class="nav-icon">🛡️</span>Rate Limiting</a>
+    </nav>
+  </aside>
+
+  <!-- ═══════════════════ MAIN ═══════════════════════ -->
+  <main>
+
+    <div class="chapter-eyebrow">Chapter 03 · Data</div>
+    <h1 class="chapter-title">Databases at Scale</h1>
+    <p class="chapter-intro">
+      Every system design interview eventually hits the database layer — and that's where
+      most candidates get vague. Understanding replication, sharding, consistency trade-offs,
+      and the real differences between database types is what lets you design systems that
+      stay fast and correct when user counts go from thousands to hundreds of millions.
+    </p>
+
+    <div class="tldr-card">
+      <h3>⚡ TL;DR — What you need to know</h3>
+      <ul>
+        <li><strong>Replication</strong> adds redundancy and read scale; <strong>sharding</strong> adds write scale and storage capacity — they solve different problems.</li>
+        <li>Hash sharding distributes load evenly; range sharding enables efficient range queries — know the trade-off.</li>
+        <li>NoSQL is not "better than SQL" — it trades away consistency or query flexibility for specific gains in scale, latency, or schema flexibility.</li>
+        <li>Indexes make reads fast by paying a write penalty — a missing index on a high-traffic query is one of the most common production incidents.</li>
+        <li>ACID transactions are expensive but correct; eventual consistency is fast but requires your application to handle inconsistency.</li>
+        <li><strong>Connection pooling</strong> (PgBouncer, RDS Proxy) is mandatory at scale — databases saturate at a few hundred connections.</li>
+      </ul>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 1 ─────────────────── -->
+    <h2><span class="heading-icon">📈</span>The Scaling Problem: Why One Database Isn't Enough</h2>
+
+    <p>
+      A single database server is surprisingly capable — a well-tuned PostgreSQL instance on modern
+      hardware can handle tens of thousands of queries per second. But you'll hit hard limits as traffic grows,
+      and each limit requires a different solution.
+    </p>
+
+    <div class="scaling-flow">
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot yellow">1</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Read bottleneck</strong>
+          <p>Your app is read-heavy (most apps are). One server handles all reads and writes. As read QPS grows, CPU and I/O max out. Fix: <strong>read replicas</strong> — route reads to replicas, writes to primary.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot yellow">2</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Write bottleneck</strong>
+          <p>Read replicas help reads, but all writes still flow through one primary. As write throughput grows, the single primary becomes the limit. Fix: <strong>sharding</strong> — split data across multiple primaries.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot yellow">3</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Storage limit</strong>
+          <p>A single server has finite disk. A table with billions of rows becomes slow to scan, backup, and index. Fix: sharding distributes rows across servers, keeping individual tables manageable.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot yellow">4</div>
+          <div class="flow-line"></div>
+        </div>
+        <div class="flow-content">
+          <strong>Connection exhaustion</strong>
+          <p>Each client connection consumes memory (~5-10MB in PostgreSQL). At 500+ concurrent connections, the database spends more time context-switching than serving queries. Fix: <strong>connection pooling</strong>.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-connector">
+          <div class="flow-dot green">✓</div>
+        </div>
+        <div class="flow-content">
+          <strong>The toolkit</strong>
+          <p>These four problems have four main solutions: replication, sharding, indexing, and connection pooling. Real systems combine all of them.</p>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 2 ─────────────────── -->
+    <h2><span class="heading-icon">📋</span>Replication: Copies for Redundancy &amp; Read Scale</h2>
+
+    <p>
+      Replication maintains copies of your data on multiple servers. The primary (leader) handles
+      all writes. Replicas (followers) receive a stream of changes and apply them, becoming readable
+      copies of the primary's data.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Primary-Replica Replication</div>
+      <div class="replication-layout">
+        <div class="db-node primary">
+          <div class="db-node-icon">🗄️</div>
+          <div class="db-node-title">Primary</div>
+          <div class="db-node-sub">Handles all writes<br>Streams WAL to replicas</div>
+        </div>
+        <div class="repl-arrow">
+          <div>→</div>
+          <div class="repl-arrow-label">WAL stream<br>(async)</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;flex:2;">
+          <div class="db-node replica" style="flex:unset;">
+            <div class="db-node-icon">📋</div>
+            <div class="db-node-title">Replica 1 — Read</div>
+            <div class="db-node-sub">Handles SELECT queries<br>~10–100ms replication lag</div>
+          </div>
+          <div class="db-node replica" style="flex:unset;">
+            <div class="db-node-icon">📋</div>
+            <div class="db-node-title">Replica 2 — Read</div>
+            <div class="db-node-sub">Handles SELECT queries<br>Can be in another AZ</div>
+          </div>
+          <div class="db-node replica" style="flex:unset;border-color:rgba(188,140,255,0.5);">
+            <div class="db-node-icon">🛡️</div>
+            <div class="db-node-title" style="color:var(--purple);">Replica 3 — Standby</div>
+            <div class="db-node-sub">Hot standby for failover<br>Sync replication enabled</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Synchronous vs. Asynchronous replication</h3>
+    <p>
+      In <strong>synchronous replication</strong>, the primary waits for at least one replica to confirm
+      the write before acknowledging to the client. This guarantees zero data loss on failover but adds
+      latency to every write (now limited by the replica's round-trip time). PostgreSQL supports this with
+      <code>synchronous_standby_names</code>.
+    </p>
+    <p>
+      In <strong>asynchronous replication</strong> (the default), the primary acknowledges the write
+      immediately and streams changes to replicas in the background. Writes are fast, but replicas may lag
+      behind by milliseconds to seconds. If the primary crashes, you may lose the unconfirmed writes.
+    </p>
+
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr><th>Aspect</th><th>Synchronous</th><th>Asynchronous</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Write latency</td><td>Higher (waits for replica ACK)</td><td>Low (returns immediately)</td></tr>
+        <tr><td>Data loss on failover</td><td>Zero (guaranteed)</td><td>Possible (replication lag)</td></tr>
+        <tr><td>Replica availability dependency</td><td>Primary stalls if replica is slow/down</td><td>Primary unaffected</td></tr>
+        <tr><td>Best for</td><td>Financial data, user writes</td><td>Analytics replicas, reporting</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Replication lag — the hidden footgun</h3>
+    <p>
+      Async replicas always lag the primary by some amount. If your app writes to the primary and
+      then immediately reads from a replica, it may read stale data — the write hasn't propagated yet.
+      This is a common source of bugs: a user completes a purchase but the order doesn't appear in
+      their history page (which hits a replica).
+    </p>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>Read-your-writes consistency</strong>
+        <p>After a write, route the <em>same user's</em> subsequent reads to the primary (or use a session
+        token to guarantee they hit a caught-up replica) until the replica has confirmed it applied
+        the write. Most ORMs and connection libraries support this with a "sticky primary after write"
+        configuration. Don't assume replicas are always current.</p>
+      </div>
+    </div>
+
+    <h3>Multi-primary (active-active) replication</h3>
+    <p>
+      Some systems allow multiple nodes to accept writes simultaneously (e.g., MySQL Group Replication,
+      CockroachDB, Cassandra). This dramatically increases write availability but introduces the hard
+      problem of <strong>conflict resolution</strong> — what if two nodes accept conflicting writes to
+      the same row at the same time? Solutions range from last-write-wins (lossy) to application-level
+      merge logic (complex).
+    </p>
+
+
+    <!-- ─────────────────── SECTION 3 ─────────────────── -->
+    <h2><span class="heading-icon">🔀</span>Sharding: Splitting Data Across Multiple Nodes</h2>
+
+    <p>
+      Sharding (also called horizontal partitioning) splits your data across multiple database servers
+      (shards). Each shard holds a subset of the rows and is independently readable and writable.
+      This is the solution for write throughput and storage capacity limits that replication cannot solve.
+    </p>
+
+    <h3>Choosing a shard key</h3>
+    <p>
+      The shard key determines which shard a given row lives on. Choosing it well is critical —
+      a bad shard key creates <strong>hotspots</strong> (one shard handles the majority of traffic
+      while others sit idle). A good shard key distributes load evenly and aligns with access patterns.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Hash Sharding — users table by user_id</div>
+      <div style="text-align:center;margin-bottom:20px;">
+        <div style="display:inline-block;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 20px;font-size:12px;color:var(--muted);">
+          <strong style="color:var(--text);">Shard router</strong><br>
+          shard = hash(user_id) % 4
+        </div>
+        <div style="font-size:20px;color:var(--muted);margin:10px 0;">↓</div>
+      </div>
+      <div class="shard-grid">
+        <div class="shard-box shard-0">
+          <div class="shard-title">Shard 0 (hash % 4 = 0)</div>
+          <div class="shard-row">user_id: 4, 8, 12...</div>
+          <div class="shard-row">user_id: 100, 104...</div>
+          <div class="shard-row">user_id: 3,200,008...</div>
+        </div>
+        <div class="shard-box shard-1">
+          <div class="shard-title">Shard 1 (hash % 4 = 1)</div>
+          <div class="shard-row">user_id: 1, 5, 9...</div>
+          <div class="shard-row">user_id: 101, 105...</div>
+          <div class="shard-row">user_id: 5,000,001...</div>
+        </div>
+        <div class="shard-box shard-2">
+          <div class="shard-title">Shard 2 (hash % 4 = 2)</div>
+          <div class="shard-row">user_id: 2, 6, 10...</div>
+          <div class="shard-row">user_id: 102, 106...</div>
+          <div class="shard-row">user_id: 7,000,002...</div>
+        </div>
+        <div class="shard-box shard-3">
+          <div class="shard-title">Shard 3 (hash % 4 = 3)</div>
+          <div class="shard-row">user_id: 3, 7, 11...</div>
+          <div class="shard-row">user_id: 103, 107...</div>
+          <div class="shard-row">user_id: 9,000,003...</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Hash sharding vs. range sharding</h3>
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead>
+        <tr><th>Strategy</th><th>How it works</th><th>Pros</th><th>Cons</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Hash sharding</td>
+          <td><code>shard = hash(key) % N</code></td>
+          <td>Even distribution, no hotspots</td>
+          <td>Range queries hit all shards; resharding requires remapping all data</td>
+        </tr>
+        <tr>
+          <td>Range sharding</td>
+          <td>Shard 0: A–F, Shard 1: G–M…</td>
+          <td>Efficient range scans stay on one shard</td>
+          <td>Sequential keys (e.g., timestamps) create hotspots on the latest shard</td>
+        </tr>
+        <tr>
+          <td>Directory sharding</td>
+          <td>Lookup table maps key → shard</td>
+          <td>Flexible, can rebalance without rehashing</td>
+          <td>Lookup table is a bottleneck and single point of failure</td>
+        </tr>
+        <tr>
+          <td>Consistent hashing</td>
+          <td>Keys and nodes on a ring; key goes to nearest node clockwise</td>
+          <td>Adding/removing nodes only remaps ~K/N keys (minimal resharding)</td>
+          <td>More complex; uneven distribution without virtual nodes</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>The resharding problem</h3>
+    <p>
+      When you add shards (to handle more data), rows need to move. With simple <code>hash % N</code>,
+      adding one shard means almost <em>all</em> rows map to a different shard — a huge migration.
+      <strong>Consistent hashing</strong> solves this: adding a node only remaps the keys that were
+      previously handled by the adjacent node, leaving ~(1/N) of data to move.
+    </p>
+
+    <div class="callout danger">
+      <span class="callout-icon">🚨</span>
+      <div class="callout-body">
+        <strong>Cross-shard queries are painful</strong>
+        <p>Once you shard, any query that spans multiple shards (e.g., "find all orders with status=pending
+        across all users") must be sent to every shard and results merged in the application. There's no
+        single index, no efficient sort, and no JOIN across shards. Design your shard key so the most
+        critical queries can be routed to a single shard.</p>
+      </div>
+    </div>
+
+    <h3>Vitess — sharding MySQL at scale</h3>
+    <p>
+      Vitess (originally built at YouTube, now used by PlanetScale, Slack, and others) is a sharding
+      middleware layer that sits in front of MySQL. It handles connection pooling, query routing to the
+      correct shard, and online schema changes — making MySQL behave like a horizontally scalable
+      database without changing application code. It's a common interview answer for "how would you
+      scale MySQL to billions of rows?"
+    </p>
+
+
+    <!-- ─────────────────── SECTION 4 ─────────────────── -->
+    <h2><span class="heading-icon">🗃️</span>SQL vs. NoSQL: Choosing the Right Database</h2>
+
+    <p>
+      "Should we use SQL or NoSQL?" is almost always the wrong question. The right question is:
+      what are this data's access patterns, consistency requirements, and scale characteristics?
+      Different database types optimize for fundamentally different trade-offs.
+    </p>
+
+    <div class="nosql-grid">
+      <div class="nosql-card" style="border-color:rgba(50,108,229,0.4);">
+        <div class="nosql-type" style="color:var(--blue2);">Relational</div>
+        <div class="nosql-name">PostgreSQL · MySQL</div>
+        <div class="nosql-desc">Tables with schemas, JOINs, ACID transactions, rich query language. Strong consistency. Vertical scaling first, then replication + sharding.</div>
+        <div class="nosql-when">Use when: data is relational, you need transactions, or query patterns are unpredictable.</div>
+      </div>
+      <div class="nosql-card" style="border-color:rgba(249,115,22,0.4);">
+        <div class="nosql-type" style="color:var(--orange);">Document</div>
+        <div class="nosql-name">MongoDB · Firestore</div>
+        <div class="nosql-desc">Stores JSON-like documents. Schema-flexible. Good for hierarchical data. Horizontal scaling built-in. Weaker cross-document consistency.</div>
+        <div class="nosql-when">Use when: schema evolves rapidly, data is document-shaped (e.g., user profiles, product catalogs).</div>
+      </div>
+      <div class="nosql-card" style="border-color:rgba(63,185,80,0.4);">
+        <div class="nosql-type" style="color:var(--green);">Key-Value</div>
+        <div class="nosql-name">Redis · DynamoDB</div>
+        <div class="nosql-desc">Simple get/set by key. Extremely fast. No query language beyond key lookup (and range on sort key for DynamoDB). Scales horizontally very easily.</div>
+        <div class="nosql-when">Use when: access is always by a known key, latency matters most (sessions, caches, leaderboards).</div>
+      </div>
+      <div class="nosql-card" style="border-color:rgba(210,153,34,0.4);">
+        <div class="nosql-type" style="color:var(--accent2);">Wide-Column</div>
+        <div class="nosql-name">Cassandra · HBase</div>
+        <div class="nosql-desc">Rows with many dynamic columns. Designed for massive write throughput. Tunable consistency. Excellent for time-series and append-heavy workloads.</div>
+        <div class="nosql-when">Use when: write throughput is extreme, queries are predictable, data is time-series (events, logs, metrics).</div>
+      </div>
+      <div class="nosql-card" style="border-color:rgba(188,140,255,0.4);">
+        <div class="nosql-type" style="color:var(--purple);">Graph</div>
+        <div class="nosql-name">Neo4j · Amazon Neptune</div>
+        <div class="nosql-desc">Nodes and edges with properties. Traversal queries are native and efficient. Poorly supported in relational DBs (recursive CTEs are slow at depth).</div>
+        <div class="nosql-when">Use when: relationships are the data — fraud detection, recommendations, social graphs, access control.</div>
+      </div>
+      <div class="nosql-card" style="border-color:rgba(0,180,216,0.4);">
+        <div class="nosql-type" style="color:var(--blue2);">Time-Series</div>
+        <div class="nosql-name">InfluxDB · TimescaleDB</div>
+        <div class="nosql-desc">Optimized for append-only time-stamped data. Built-in downsampling, retention policies, and efficient range-time queries. Columnar storage for compression.</div>
+        <div class="nosql-when">Use when: data is always queried by time range — metrics, IoT, financial tick data, application telemetry.</div>
+      </div>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <div class="callout-body">
+        <strong>Polyglot persistence</strong>
+        <p>Production systems at scale almost always use multiple database types. Uber stores trip data
+        in MySQL, driver locations in Redis, and streams events through Cassandra. This isn't indecision —
+        it's using the right tool for each data's shape and access pattern. In interviews, being able to
+        say "I'd use PostgreSQL for X, DynamoDB for Y, and Redis for Z — here's why" signals seniority.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 5 ─────────────────── -->
+    <h2><span class="heading-icon">🔍</span>Indexing: Making Reads Fast</h2>
+
+    <p>
+      An index is a separate data structure maintained by the database that allows it to find rows without
+      scanning every row in the table (a full table scan). The standard index type in relational databases
+      is a <strong>B-tree</strong> — a balanced tree where leaf nodes hold the indexed values and
+      pointers to their rows on disk.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">B-tree index on users.email — finding a single row without a full scan</div>
+      <div class="index-visual">
+        <div class="index-col">
+          <div class="index-col-header">Index (B-tree on email)</div>
+          <div class="index-cell key-col">alice@co.com</div>
+          <div class="index-cell key-col">bob@co.com</div>
+          <div class="index-cell key-col highlight">carol@co.com ←</div>
+          <div class="index-cell key-col">dave@co.com</div>
+          <div class="index-cell key-col">eve@co.com</div>
+        </div>
+        <div class="index-col">
+          <div class="index-col-header">Row pointer</div>
+          <div class="index-cell ptr-col">page 4, slot 2</div>
+          <div class="index-cell ptr-col">page 7, slot 0</div>
+          <div class="index-cell ptr-col highlight">page 2, slot 5 ←</div>
+          <div class="index-cell ptr-col">page 9, slot 1</div>
+          <div class="index-cell ptr-col">page 1, slot 3</div>
+        </div>
+        <div class="index-col">
+          <div class="index-col-header">Heap (actual table data)</div>
+          <div class="index-cell data-col">page 2, slot 5:</div>
+          <div class="index-cell highlight" style="color:var(--text);font-size:11.5px;">id=3, email=carol@co.com,<br>name=Carol Smith,<br>created_at=2024-01-15</div>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:14px;margin-bottom:0;">
+        Without the index: scan all N rows. With the index: O(log N) tree traversal → direct page fetch.
+        On a 100M row table, this is the difference between seconds and milliseconds.
+      </p>
+    </div>
+
+    <h3>Composite indexes — column order matters</h3>
+    <p>
+      A composite index on <code>(user_id, created_at)</code> can satisfy queries that filter on
+      <code>user_id</code> alone, or on both <code>user_id</code> AND <code>created_at</code>.
+      It <em>cannot</em> efficiently satisfy queries on <code>created_at</code> alone. The leftmost
+      prefix rule: the index is usable for any query that filters on a prefix of its columns.
+    </p>
+
+    <pre><code><span class="cm">-- This index:</span>
+<span class="kw">CREATE INDEX</span> idx_orders_user_date <span class="kw">ON</span> orders (user_id, created_at <span class="kw">DESC</span>);
+
+<span class="cm">-- ✅ Uses the index (filters on leftmost column)</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> orders <span class="kw">WHERE</span> user_id = <span class="num">42</span>;
+
+<span class="cm">-- ✅ Uses the index (filters on both columns, in order)</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> orders <span class="kw">WHERE</span> user_id = <span class="num">42</span> <span class="kw">AND</span> created_at > <span class="str">'2024-01-01'</span>;
+
+<span class="cm">-- ❌ Cannot use this index (skips leftmost column)</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> orders <span class="kw">WHERE</span> created_at > <span class="str">'2024-01-01'</span>;
+
+<span class="cm">-- ✅ Covering index: all needed columns are IN the index (no heap fetch needed)</span>
+<span class="kw">CREATE INDEX</span> idx_orders_covering <span class="kw">ON</span> orders (user_id, created_at) <span class="kw">INCLUDE</span> (status, total);</code></pre>
+
+    <h3>The write penalty — indexes aren't free</h3>
+    <p>
+      Every index must be updated on every INSERT, UPDATE, and DELETE. A table with 10 indexes pays
+      ~10× the write overhead of a table with no indexes. Don't index every column — only index columns
+      that appear in WHERE clauses, JOIN conditions, or ORDER BY on high-traffic queries. Use
+      <code>EXPLAIN ANALYZE</code> to confirm an index is being used.
+    </p>
+
+    <div class="callout info">
+      <span class="callout-icon">💡</span>
+      <div class="callout-body">
+        <strong>Other index types worth knowing</strong>
+        <p><strong>Hash index</strong> — O(1) exact-match lookup, useless for ranges. <strong>GIN/GiST</strong>
+        (PostgreSQL) — for full-text search and JSON containment queries. <strong>Partial index</strong>
+        — index only a subset of rows (e.g., <code>WHERE deleted_at IS NULL</code>) — dramatically smaller
+        and faster when you only ever query active records. <strong>LSM tree</strong> (used in RocksDB,
+        Cassandra, LevelDB) — optimizes for write throughput by buffering writes in memory and flushing to
+        sorted files, trading slower reads for much faster writes.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 6 ─────────────────── -->
+    <h2><span class="heading-icon">🔐</span>ACID vs. BASE: Consistency Trade-offs</h2>
+
+    <p>
+      The CAP theorem tells us we can't have perfect consistency and perfect availability in the presence
+      of network partitions. ACID and BASE represent the two ends of the practical consistency spectrum.
+    </p>
+
+    <h3>ACID (Relational databases)</h3>
+    <div class="compare-table-wrapper">
+    <table class="compare-table">
+      <thead><tr><th>Property</th><th>What it means</th><th>How it's enforced</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>A</strong>tomicity</td>
+          <td>All operations in a transaction succeed, or none do. No partial writes.</td>
+          <td>Write-ahead log (WAL) + rollback on failure</td>
+        </tr>
+        <tr>
+          <td><strong>C</strong>onsistency</td>
+          <td>Transactions bring the database from one valid state to another. Constraints hold.</td>
+          <td>Foreign keys, CHECK constraints, triggers</td>
+        </tr>
+        <tr>
+          <td><strong>I</strong>solation</td>
+          <td>Concurrent transactions behave as if they ran serially (at the strictest level).</td>
+          <td>MVCC (multi-version concurrency control), locks</td>
+        </tr>
+        <tr>
+          <td><strong>D</strong>urability</td>
+          <td>Once committed, a transaction survives crashes. Data persists to disk.</td>
+          <td>fsync(), WAL flushed before ACK</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>BASE (Most NoSQL databases)</h3>
+    <p>
+      <strong>B</strong>asically <strong>A</strong>vailable — the system guarantees availability even
+      during failures. <strong>S</strong>oft state — state may change over time without input (due to
+      eventual consistency). <strong>E</strong>ventual consistency — given enough time, all replicas will
+      converge to the same state.
+    </p>
+    <p>
+      Cassandra is a classic BASE system. By default, a write is accepted by any node (not necessarily
+      a majority) and propagated asynchronously. You get very high write availability, but two clients
+      reading from different replicas may see different values — for a short window, the system is
+      inconsistent. Cassandra's tunable consistency (ONE, QUORUM, ALL) lets you trade availability for
+      stronger consistency on a per-query basis.
+    </p>
+
+    <pre><code><span class="cm">-- Cassandra: tunable consistency per query</span>
+<span class="cm">-- QUORUM = majority of replicas must agree (stronger, slower)</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> payments <span class="kw">WHERE</span> user_id = <span class="num">42</span>
+  <span class="kw">USING CONSISTENCY</span> <span class="val">QUORUM</span>;
+
+<span class="cm">-- ONE = any single replica (faster, weaker — may be stale)</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> events <span class="kw">WHERE</span> user_id = <span class="num">42</span>
+  <span class="kw">USING CONSISTENCY</span> <span class="val">ONE</span>;</code></pre>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <div class="callout-body">
+        <strong>Isolation levels — don't default to SERIALIZABLE</strong>
+        <p>Most apps don't need SERIALIZABLE isolation (the strongest). READ COMMITTED (the PostgreSQL default)
+        prevents dirty reads and is sufficient for most use cases. REPEATABLE READ prevents phantom reads.
+        SERIALIZABLE prevents all anomalies but serializes concurrent transactions, killing throughput.
+        Know which isolation level each transaction in your system actually needs.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 7 ─────────────────── -->
+    <h2><span class="heading-icon">🔌</span>Connection Pooling: The Invisible Bottleneck</h2>
+
+    <p>
+      PostgreSQL forks a new OS process for each connection. At ~500 connections, the server is spending
+      significant CPU on process overhead rather than query execution. Connection pools maintain a fixed
+      set of long-lived database connections and multiplex many application threads through them.
+    </p>
+
+    <div class="diagram">
+      <div class="diagram-title">Connection Pooling with PgBouncer</div>
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="component-box blue">App Server 1<small>100 threads</small></div>
+          <div class="component-box blue">App Server 2<small>100 threads</small></div>
+          <div class="component-box blue">App Server 3<small>100 threads</small></div>
+          <div style="font-size:11px;color:var(--muted);text-align:center;">300 app threads</div>
+        </div>
+        <div style="font-size:22px;color:var(--muted);">→</div>
+        <div>
+          <div class="component-box yellow" style="padding:16px 20px;text-align:center;">
+            PgBouncer<br>
+            <small>Transaction-mode pooling</small><br>
+            <small style="color:var(--accent2);">300 client conns in → 20 server conns out</small>
+          </div>
+        </div>
+        <div style="font-size:22px;color:var(--muted);">→</div>
+        <div>
+          <div class="component-box green" style="padding:16px 20px;text-align:center;">
+            PostgreSQL<br>
+            <small>20 backend processes</small><br>
+            <small style="color:var(--green);">Healthy, not saturated</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p>
+      PgBouncer operates in three modes. <strong>Session mode</strong> assigns a server connection for the
+      full client session — no multiplexing, acts like a simple proxy. <strong>Transaction mode</strong>
+      assigns a server connection only for the duration of a transaction, then returns it to the pool —
+      this is where the big multiplexing win comes from. <strong>Statement mode</strong> returns the
+      connection after each statement — highest reuse but incompatible with transactions.
+    </p>
+
+    <div class="callout warn">
+      <span class="callout-icon">⚠️</span>
+      <div class="callout-body">
+        <strong>Transaction mode breaks prepared statements &amp; advisory locks</strong>
+        <p>In transaction mode, the server connection may change between transactions, so
+        session-level features like prepared statements, SET variables, and advisory locks don't work
+        reliably. Most ORMs (ActiveRecord, SQLAlchemy) need minor configuration to be compatible.
+        AWS RDS Proxy handles this more gracefully by pinning connections when session state is detected.</p>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── SECTION 8 ─────────────────── -->
+    <h2><span class="heading-icon">🏢</span>How Real Companies Scale Their Databases</h2>
+
+    <div class="company-grid">
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">📸</div>
+          <div>
+            <div class="company-name">Instagram</div>
+            <div class="company-tag">PostgreSQL sharding at petabyte scale</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Instagram started on a single PostgreSQL instance and scaled to thousands of shards using a custom
+          sharding framework. They shard by user_id, meaning all of a user's data (posts, follows, likes)
+          lives on one shard. Cross-shard operations (e.g., a user's feed, which pulls from many users)
+          are handled in the application layer.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill yellow">PostgreSQL</span>
+          <span class="stat-pill blue">User-id sharding</span>
+          <span class="stat-pill green">Thousands of shards</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">💬</div>
+          <div>
+            <div class="company-name">Discord</div>
+            <div class="company-tag">Cassandra → ScyllaDB migration</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Discord stores trillions of messages in Cassandra, partitioned by channel_id + bucket (a time bucket).
+          This keeps messages for a channel co-located and enables efficient range reads by time.
+          They later migrated hot paths to ScyllaDB (a Cassandra-compatible rewrite in C++) for lower
+          tail latency, processing billions of messages per day.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill purple">Cassandra</span>
+          <span class="stat-pill orange">Time bucketing</span>
+          <span class="stat-pill green">Trillions of msgs</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🛒</div>
+          <div>
+            <div class="company-name">Amazon</div>
+            <div class="company-tag">DynamoDB origin story</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Amazon's retail systems originally ran on Oracle. As traffic grew, they found that 70% of
+          database operations were simple key-value lookups — no JOINs, no complex queries. They built
+          DynamoDB to handle exactly that: single-digit millisecond key-value access at any scale,
+          with multi-AZ replication, and no operational overhead.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill yellow">DynamoDB</span>
+          <span class="stat-pill blue">Single-ms latency</span>
+          <span class="stat-pill green">Key-value at scale</span>
+        </div>
+      </div>
+
+      <div class="company-card">
+        <div class="company-header">
+          <div class="company-logo" style="background:rgba(0,0,0,0.3);">🔵</div>
+          <div>
+            <div class="company-name">Slack</div>
+            <div class="company-tag">Vitess MySQL sharding</div>
+          </div>
+        </div>
+        <div class="company-detail">
+          Slack runs their core data on MySQL, scaled via Vitess. They shard by workspace (team) ID —
+          all data for a workspace lives together, enabling efficient workspace-scoped queries.
+          Vitess handles resharding as workspaces grow, online schema changes without downtime,
+          and connection pooling across their fleet.
+        </div>
+        <div class="stat-pills">
+          <span class="stat-pill yellow">MySQL + Vitess</span>
+          <span class="stat-pill orange">Workspace sharding</span>
+          <span class="stat-pill blue">Online schema changes</span>
+        </div>
+      </div>
+
+    </div>
+
+
+    <!-- ─────────────────── INTERVIEW QUESTIONS ─────────────────── -->
+    <div class="interview-box">
+      <h3>🎯 Common Interview Questions</h3>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "How would you design the database layer for a social network with 500M users?"</div>
+        <div class="interview-hint">
+          Strong answer: Start with PostgreSQL for core entities (users, posts, follows). <strong>Shard by user_id</strong> using consistent hashing — all a user's data co-located. Each shard has a primary + 2 async read replicas; hot-standby replica with sync replication for failover. Use <strong>Redis</strong> for sessions, social graph edges (follow/follower sets), and hot feed caches. Use a <strong>graph database</strong> (or adjacency-list in Postgres) only if recommendation traversals become a bottleneck. <strong>Connection pooling</strong> via PgBouncer in front of each shard's primary. Mention that the feed (pulling posts from N followed users) is a fan-out problem — not a database query.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "What's the difference between sharding and partitioning?"</div>
+        <div class="interview-hint">
+          Strong answer: <strong>Partitioning</strong> splits a table across multiple storage areas <em>within a single database server</em> (e.g., PostgreSQL table partitioning by date range). It helps query performance (pruning irrelevant partitions) and maintenance (dropping old partitions) but doesn't add write throughput — the server is still one node. <strong>Sharding</strong> splits data across <em>multiple independent database servers</em>, each with its own compute, memory, and storage — adding true horizontal write scalability. Partitioning is a query optimization; sharding is a scaling strategy.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "Your most important database query is suddenly 10× slower. Walk me through how you'd debug it."</div>
+        <div class="interview-hint">
+          Strong answer: (1) Run <code>EXPLAIN ANALYZE</code> — look for Seq Scan on large tables, nested loop joins with high row estimates, or sort operations without an index. (2) Check if a <strong>new index is missing</strong> or an existing one was recently dropped. (3) Check for <strong>table bloat</strong> — PostgreSQL's MVCC leaves dead rows; run <code>VACUUM ANALYZE</code>. (4) Check for <strong>lock contention</strong> via <code>pg_locks</code> — a long-running transaction may be blocking. (5) Look at <strong>query plan regression</strong> — did table statistics get stale after a large data load? <code>ANALYZE</code> updates statistics. (6) Check for <strong>connection saturation</strong> — is the query slow because it's waiting for a connection from the pool?
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div class="interview-q">Q: "When would you choose DynamoDB over PostgreSQL?"</div>
+        <div class="interview-hint">
+          Strong answer: DynamoDB when: (1) <strong>access is always by a known primary key</strong> (and optionally sort key) — if every query is a lookup by user_id or order_id, DynamoDB's single-digit ms latency at any scale beats PostgreSQL; (2) you need <strong>infinite horizontal scaling</strong> without ops work — DynamoDB scales to any throughput with a config change; (3) you're building on AWS and want a <strong>fully managed, serverless</strong> option. PostgreSQL when: (1) you need <strong>JOINs, complex queries, or ad-hoc analytics</strong>; (2) <strong>ACID transactions across multiple entities</strong> are required; (3) your access patterns aren't fully known yet — SQL is more flexible. The worst choice is using DynamoDB for a workload that needs relational queries — you'll fight the data model constantly.
+        </div>
+      </div>
+
+      <div>
+        <div class="interview-q">Q: "How does Instagram's feed work if user data is sharded by user_id?"</div>
+        <div class="interview-hint">
+          Strong answer: When user A follows 500 people, their feed is a merge of posts from all 500. With user shards, those 500 users' posts live on potentially 500 different shards — you can't run a single SQL query. Instagram uses <strong>fan-out on write</strong> (also called push model): when a user posts, the post is asynchronously written to a pre-computed feed list for each of their followers. Followers' feeds are stored in Redis. On feed load, you just read from Redis — O(1), no cross-shard query. The trade-off: celebrities with 100M followers create massive write fan-out. Instagram handles this with a <strong>hybrid model</strong>: regular users get fan-out on write; celebrity posts are fetched and merged at read time.
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ─────────────────── KEY TAKEAWAYS ─────────────────── -->
+    <h2><span class="heading-icon">🧾</span>Key Takeaways</h2>
+
+    <ul class="checklist">
+      <li>Replication solves read scale and redundancy; sharding solves write scale and storage — they're complementary, not alternatives.</li>
+      <li>Async replication lag is real — design your application to handle read-your-writes consistency explicitly, don't assume replicas are current.</li>
+      <li>Choose your shard key based on access patterns: hash for even distribution, range for efficient range queries, consistent hashing for painless resharding.</li>
+      <li>NoSQL databases trade away generality (JOINs, ad-hoc queries, ACID) for specific gains in scale, latency, or schema flexibility — match the DB to the data's shape.</li>
+      <li>Indexes make reads O(log N) instead of O(N), but every index adds write overhead — only index what high-traffic queries actually use.</li>
+      <li>Connection pooling (PgBouncer, RDS Proxy) is mandatory at scale — without it, database connections become the bottleneck before database capacity does.</li>
+      <li>Eventual consistency is a product decision as much as a technical one — your users will notice stale reads; make sure that trade-off is intentional.</li>
+    </ul>
+
+
+    <!-- Footer -->
+    <div class="footer">
+      <span>System Design Crash Course · Chapter 03</span>
+      <a href="#" class="footer-next">Chapter 04: Caching Strategies →</a>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  const hamburgerBtn = document.getElementById('hamburger-btn');
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+
+  // Toggle drawer
+  hamburgerBtn.addEventListener('click', function() {
+    mobileNavDrawer.classList.toggle('open');
+  });
+
+  // Close drawer when a link is clicked
+  const navLinks = mobileNavDrawer.querySelectorAll('nav a');
+  navLinks.forEach(link => {
+    link.addEventListener('click', function() {
+      mobileNavDrawer.classList.remove('open');
+    });
+  });
+
+  // Close drawer when clicking outside
+  document.addEventListener('click', function(event) {
+    const isClickInsideDrawer = mobileNavDrawer.contains(event.target);
+    const isClickOnHamburger = hamburgerBtn.contains(event.target);
+    if (!isClickInsideDrawer && !isClickOnHamburger) {
+      mobileNavDrawer.classList.remove('open');
+    }
+  });
+</script>
+
+</body>
+</html>
